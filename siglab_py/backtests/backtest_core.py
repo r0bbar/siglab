@@ -153,6 +153,9 @@ def spawn_parameters(
         if 'validation_max_gaps' not in algo_param:
             algo_param['validation_max_gaps'] = 10 # default (fetch_candle checks if gap in candles)
 
+        if 'verbosity' not in algo_param:
+            algo_param['verbosity'] = 10000 # default
+
         param_id+=1
     return algo_params
 
@@ -1958,10 +1961,11 @@ def run_scenario(
                                 all_canvas[f"{key}-param_id{algo_param['param_id']}"]['time_series_canvas'].scatter([lo_datetime, lo_datetime], [lo_low, lo_high], color='gray')
                     
                     iter_info = f"param_id: {algo_param['param_id']}, {key} i: {i} {lo_datetime}, # trades: {len(all_trades)}, current_position_usdt: {round(current_position_usdt,0)}, equity: {round(gloabl_state.total_equity,2)}, unrealized_pnl_live: {round(unrealized_pnl_live, 2) if unrealized_pnl_live else '---'}, loss_hard: {loss_hard if loss_hard else '---'}, running_sl_percent_hard: {running_sl_percent_hard if running_sl_percent_hard else '---'}"
-                    if i%100==0 and i%1000!=0:
-                        print(iter_info)
-                    elif i%1000==0:
+                    verbosity = algo_param['verbosity']
+                    if i%verbosity==0:
                         logger.info(iter_info)
+                    elif i%10000==0:
+                        print(iter_info)
                     
                 if i==pd_lo_candles.shape[0]-1:
                     # HC
@@ -2520,6 +2524,8 @@ def parseargs():
     parser.add_argument("--some_multiples", help="Optional. Strategy specific variable 'multiples', however you want to interpret this whether it's std multiples? or atr multiples? Default 1", default=1)
     parser.add_argument("--commission_bps", help="One way commission in bps. Default 5 bps.", default=5)
 
+    parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
+
     args = parser.parse_args()
 
     exchange_name = args.exchange_name.strip().lower()
@@ -2574,6 +2580,8 @@ def parseargs():
 
     commission_bps = float(args.commission_bps)
 
+    verbosity = int(args.verbosity)
+
     return {
         'exchange_name' : exchange_name,
         'api_key' : api_key,
@@ -2594,7 +2602,9 @@ def parseargs():
 
         'asymmetric_tp_bps' : asymmetric_tp_bps,
         'some_multiples' : some_multiples,
-        'commission_bps' : commission_bps
+        'commission_bps' : commission_bps,
+
+        'verbosity' : verbosity
     }
 
 def dump_trades_to_disk(
