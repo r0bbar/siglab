@@ -270,6 +270,7 @@ block_entries_on_impacting_ecoevents = args['block_entries_on_impacting_ecoevent
 enable_sliced_entry = args['enable_sliced_entry']
 asymmetric_tp_bps : int = args['asymmetric_tp_bps']
 some_multiples : float = args['some_multiples']
+verbosity : int = args['verbosity']
 
 ccxt_exchange_map = {
     'binance': ccxt.binance,
