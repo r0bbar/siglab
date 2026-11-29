@@ -22,7 +22,11 @@ ALLOWED_FOLDERS = [
 # ---------------------------------------------------------------------------
 # 2. Git repo whitelist (opt-in)
 # ---------------------------------------------------------------------------
-ALLOWED_GIT_REPO = "https://github.com/r0bbar/siglab.git"
+ALLOWED_GIT_REPOS = [
+    "https://github.com/r0bbar/siglab.git",
+    # Add more repos here, e.g.:
+    # "https://github.com/xxx/xxx.git",
+]
 GIT_REMOTE_VERBS = ["clone", "fetch", "pull", "remote", "push", "submodule"]
 
 # ---------------------------------------------------------------------------
@@ -193,12 +197,21 @@ def main() -> None:
 
     # --- Rule 2: git repo whitelist ------------------------------------------
     if cmd and re.search(r"git\s+(?:" + "|".join(GIT_REMOTE_VERBS) + r")", cmd, re.IGNORECASE):
-        m = re.search(r"https?://(?P<host>[^/]+)/(?P<owner>[^/]+)/", ALLOWED_GIT_REPO)
-        owner_prefix = ("%s/%s/" % (m.group("host"), m.group("owner"))) if m else ""
-        touches_whitelisted = re.search(re.escape(ALLOWED_GIT_REPO), cmd, re.IGNORECASE) is not None
-        touches_same_org = bool(owner_prefix) and (re.search(re.escape(owner_prefix), cmd, re.IGNORECASE) is not None)
+        touches_whitelisted = any(
+            re.search(re.escape(repo), cmd, re.IGNORECASE) is not None
+            for repo in ALLOWED_GIT_REPOS
+        )
+        owner_prefixes = set()
+        for repo in ALLOWED_GIT_REPOS:
+            m = re.search(r"https?://(?P<host>[^/]+)/(?P<owner>[^/]+)/", repo)
+            if m:
+                owner_prefixes.add("%s/%s/" % (m.group("host"), m.group("owner")))
+        touches_same_org = any(
+            re.search(re.escape(p), cmd, re.IGNORECASE) is not None
+            for p in owner_prefixes
+        )
         if touches_same_org and not touches_whitelisted:
-            emit("deny", "Blocked git command touching a non-siglab remote.")
+            emit("deny", "Blocked git command touching a non-whitelisted remote.")
 
     emit("allow")
 
