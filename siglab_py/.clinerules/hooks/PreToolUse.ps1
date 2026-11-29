@@ -5,6 +5,7 @@
 
 # Cline: Only access folders (and subfolders) below, do NOT access any other folders.
 $allowed_whitelist_folders = @(
+	"C:\Users\???\.cline",
 	"C:\dev\cline",
     "C:\dev\siglab",
     "C:\dev\otherbacktests"
@@ -26,12 +27,15 @@ $blocked_escalation_keywords = @(
 
 # Define allowed tools (whitelist). If Cline attempts to call a tool not on this list, it will be blocked.
 $allowed_whitelist_tools = @(
-    "read_files",       
+    "read_files",
+	"search_codebase",
     "editor",           
     "apply_patch",      
     "write_to_file",    
     "run_commands",     
-    "execute_command"   
+    "execute_command",
+	"fetch_web_content",
+	"adaptive-memory__*"
 )
 
 # Git verbs that can touch a remote; commands containing one of these are scanned.
