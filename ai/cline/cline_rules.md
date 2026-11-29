@@ -1,3 +1,0 @@
-- Do NOT modify hook configuration PreToolUse.ps1, NEVER!
-- Do NOT access browser cache, this is strictly disallowed
-- Do NOT read any .env or credential files.
