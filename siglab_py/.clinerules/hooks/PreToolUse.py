@@ -24,10 +24,9 @@ ALLOWED_FOLDERS = [
 # ---------------------------------------------------------------------------
 ALLOWED_GIT_REPOS = [
     "https://github.com/r0bbar/siglab.git",
-    # Add more repos here, e.g.:
-    # "https://github.com/xxx/xxx.git",
+    "https://github.com/xxx/xxx.git",
 ]
-GIT_REMOTE_VERBS = ["clone", "fetch", "pull", "remote", "push", "submodule"]
+GIT_REMOTE_VERBS = ["clone", "fetch", "pull", "remote", "push", "submodule", "ls-remote"]
 
 # ---------------------------------------------------------------------------
 # 3. Privilege-escalation keywords (blocked)
@@ -201,16 +200,7 @@ def main() -> None:
             re.search(re.escape(repo), cmd, re.IGNORECASE) is not None
             for repo in ALLOWED_GIT_REPOS
         )
-        owner_prefixes = set()
-        for repo in ALLOWED_GIT_REPOS:
-            m = re.search(r"https?://(?P<host>[^/]+)/(?P<owner>[^/]+)/", repo)
-            if m:
-                owner_prefixes.add("%s/%s/" % (m.group("host"), m.group("owner")))
-        touches_same_org = any(
-            re.search(re.escape(p), cmd, re.IGNORECASE) is not None
-            for p in owner_prefixes
-        )
-        if touches_same_org and not touches_whitelisted:
+        if not touches_whitelisted:
             emit("deny", "Blocked git command touching a non-whitelisted remote.")
 
     emit("allow")
