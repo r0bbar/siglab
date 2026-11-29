@@ -5,6 +5,7 @@
 
 # Cline: Only access folders (and subfolders) below, do NOT access any other folders.
 $allowed_whitelist_folders = @(
+	"C:\dev\cline",
     "C:\dev\siglab",
     "C:\dev\otherbacktests"
 )
