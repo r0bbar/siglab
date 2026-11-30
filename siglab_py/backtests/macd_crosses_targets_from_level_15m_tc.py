@@ -30,7 +30,8 @@ Debug from vscode, Launch.json:
                                 "--sl_hard_percent", "1"
                                 "--force_reload", "N",
                                 "--recompute_ta", "N",
-                                "--block_entries_on_impacting_ecoevents", "N"
+                                "--block_entries_on_impacting_ecoevents", "N",
+                                "--verbosity", "100"
                             ]
                 }
             ]
@@ -66,6 +67,10 @@ sys.path.append('../gizmo')
 
 REPORT_NAME : str = "backtest_macd_crosses_strategy_15m_tc"
 CACHE_CANDLES : str = f"{os.path.dirname(sys.path[0])}\\cache\\candles"
+
+risk_free_rate : float = 0.035 # 0.035 = 3.5%
+return_resample_freq = "D" # D for daily, W for weekly
+return_calc_methodology = "log" # log or simple
 
 white_list_tickers : List[str] = [ "SOL/USDT:USDT" ]
 
