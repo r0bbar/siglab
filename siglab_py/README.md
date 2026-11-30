@@ -407,6 +407,10 @@ The spirit of the implementation is to have a very very simple standalone order 
 
 **backtest_core** doc is [here](https://docs.google.com/document/d/1H75O-OhPzHAzVPeFSm7DDjXEaqzvVZFnAcYM48-QZNo)
 
+
+**backtest_core** basic usage instructions here (https://github.com/r0bbar/siglab/blob/master/siglab_py/README.backtest_core.md)
+
+
 Why siglab_py backtest_core.py?
 + Clean separation between strategy file (small nimble) and back test common logic such as replaying historical market data/signals (That’s what they all do), unrealised pnl estimation, entry/TP/SL. Thus, Reflection and Lambdas.
 
