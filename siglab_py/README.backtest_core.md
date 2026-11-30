@@ -40,47 +40,62 @@ Notes:
 
 3. Terminal output
 
-    C:\dev\siglab\siglab_py\backtests>python macd_crosses_targets_from_level_15m_tc.py --white_list_tickers ETH/USDT:USDT --reference_ticker ETH/USDT:USDT --force_reload N --recompute_ta N --block_entries_on_impacting_ecoevents N --start_date 2026-01-01 --num_days 328 --some_multiples 3.50 --tp_min_percent 1.50 --tp_max_percent -1.00 --sl_hard_percent 2.00 --commission_bps 5 --verbosity 10000
-    2026-11-29 23:02:50,515 #algo_params: 1
-    2026-11-29 23:02:50,545 hi_sliding_window: 1h-3-1h
-    2026-11-29 23:02:50,546 lo_sliding_window: 15m-5-15m
-    2026-11-29 23:02:50,546 reference_ticker: ETH/USDT:USDT, target_candle_file_name_fast: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_fast_candles_2026-04-07-00-00-00_2026-11-23-00-40-00_1d.csv, target_candle_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_2026-04-07-00-00-00_2026-11-23-00-40-00_1d.csv, reference_candles_file: ---
-    C:\Users\???\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
-    num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
-    C:\Users\\???\\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
-    num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
-    2026-11-29 23:02:50,599 Reference candles w/TA ETH/USDT:USDT loaded from target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-04-07-00-00-00_2026-11-23-00-40-00_1d.csv, target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-04-07-00-00-00_2026-11-23-00-40-00_1d.csv
-    C:\Users\\???\\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
-    num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
-    2026-11-29 23:02:52,398 pd_hi_candles with TA ETH/USDT:USDT (5600, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2026-04-06-23-40-00_2026-11-23-00-00-00_1h.csv
-    2026-11-29 23:02:53,268 pd_lo_candles with TA ETH/USDT:USDT (22088, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2026-04-06-23-40-00_2026-11-23-00-00-00_15m.csv
-    2026-11-29 23:02:53,269 Start run_scenario
-    2026-11-29 23:02:53,269 start_date: 2026-04-07 00:00:00 to end_date: 2026-11-23 00:00:00
-    ...
-    2026-11-29 23:08:12,364 param_id: 0, binance-ZEC/USDT:USDT i: 10000 2026-07-20 03:30:00, # trades: 102, current_position_usdt: 0, equity: 110526.85, unrealized_pnl_live: -770.41, loss_hard: 1.093706601338189, running_sl_percent_hard: 1.0
-    2026-11-29 23:16:55,899 param_id: 0, binance-ZEC/USDT:USDT i: 20000 2026-11-01 07:30:00, # trades: 196, current_position_usdt: 0, equity: 134692.15, unrealized_pnl_live: 636.44, loss_hard: ---, running_sl_percent_hard: 1.0
-    ...
-    2026-11-29 23:19:40,121 Backtest done in 1009sec over 1 scenario's with start_date 2026-04-07 00:00:00 over 1 exchange(s) and 1 tickers.
-    2026-11-29 23:19:40,121 *** Best result realized_pnl: 35278.16900086946
-    2026-11-29 23:19:40,122 {
-        "initial_cash": 100000,
-        "entry_percent_initial_cash": 70,
-        "strategy_mode": "long_short",
-        ... other strategy parameters ...
-        "realized_pnl": 35278.16900086946,      <-- Tells you if your strategy is making money or not.
-        "total_commission": 7714.674617416378,
-        "hit_ratio": 0.5636363636363636,
-        "num_tp": 62,
-        "num_sl": 48,
-        "num_hc": 0,
-        "num_entry": 110,
-        "data_fetch_elapsed_ms": 2723.3572006225586,
-        "scenario_elapsed_ms": 1006849.9827384949,
-        "num_exceptions": 0
-    }
-    2026-11-29 23:19:40,180 Trade extract: backtest_macd_crosses_strategy_15m_tc_20260407_ETHUSDTUSDT_trades.csv    <-- Trade extract csv
+    C:\dev\sigstrats\backtests>python macd_crosses_targets_from_level_15m_tc.py --exchange_name binance --white_list_tickers ETH/USDT:USDT --reference_ticker ETH/USDT:USDT --force_reload N --recompute_ta N --block_entries_on_impacting_ecoevents N --start_date 2026-01-01 --num_days 328 --some_multiples 5 --tp_min_percent 2.00 --tp_max_percent 5.00 --sl_hard_percent 2.00 --verbosity 1000
+	2026-11-30 13:30:37,293 #algo_params: 1
+	2026-11-30 13:30:37,325 reference_ticker: ETH/USDT:USDT, target_candle_file_name_fast: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_fast_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, reference_candles_file: ---
+	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
+	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
+	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
+	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
+	2026-11-30 13:30:37,378 Reference candles w/TA ETH/USDT:USDT loaded from target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv
+	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
+	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
+	2026-11-30 13:30:39,456 pd_hi_candles with TA ETH/USDT:USDT (7890, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_1h.csv
+	2026-11-30 13:30:40,678 pd_lo_candles with TA ETH/USDT:USDT (31494, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_15m.csv
+	2026-11-30 13:30:40,678 Start run_scenario
+	2026-11-30 13:30:40,678 start_date: 2026-01-01 00:00:00 to end_date: 2026-11-25 00:00:00
+	...
+	2026-11-30 13:37:45,803 param_id: 0, binance-ETH/USDT:USDT i: 9000 2026-04-04 17:30:00, # trades: 86, current_position_usdt: 0, equity: 109057.79, unrealized_pnl_live: 435.46, loss_hard: ---, running_sl_percent_hard: 1.0
+	2026-11-30 13:38:41,431 param_id: 0, binance-ETH/USDT:USDT i: 10000 2026-04-15 03:30:00, # trades: 100, current_position_usdt: 0, equity: 111966.73, unrealized_pnl_live: 627.85, loss_hard: ---, running_sl_percent_hard: 1.0
+	2026-11-30 13:39:42,920 param_id: 0, binance-ETH/USDT:USDT i: 11000 2026-04-25 13:30:00, # trades: 116, current_position_usdt: 0, equity: 115163.46, unrealized_pnl_live: 316.71, loss_hard: ---, running_sl_percent_hard: 0.745567091317699
+	2026-11-30 13:40:42,395 param_id: 0, binance-ETH/USDT:USDT i: 12000 2026-05-05 23:30:00, # trades: 118, current_position_usdt: 0, equity: 114473.52, unrealized_pnl_live: -658.68, loss_hard: 0.9311720169594149, running_sl_percent_hard: 0.8828875445186936
+	2026-11-30 13:41:45,734 param_id: 0, binance-ETH/USDT:USDT i: 13000 2026-05-16 09:30:00, # trades: 128, current_position_usdt: 0, equity: 113847.55, unrealized_pnl_live: -664.17, loss_hard: 0.9435954343690437, running_sl_percent_hard: 0.8562931005023219
+	2026-11-30 13:42:35,990 param_id: 0, binance-ETH/USDT:USDT i: 14000 2026-05-26 19:30:00, # trades: 132, current_position_usdt: 0, equity: 114903.71, unrealized_pnl_live: 581.18, loss_hard: ---, running_sl_percent_hard: 1.0
+	...
+	2026-11-30 14:01:35,564 Backtest done in 1858sec over 1 scenario's with start_date 2026-01-01 00:00:00 over 1 exchange(s) and 1 tickers.
+	2026-11-30 14:01:35,571 *** Best result realized_pnl: 30477.62417482333
+	2026-11-30 14:01:35,571 {
+		"initial_cash": 100000,
+		"entry_percent_initial_cash": 70,	<-- 0.7x leverage
+		"strategy_mode": "long_short",
+		...
+		"sharpe_ratio": 1.59,
+		"max_drawdown": 4.0,
+		"mean_leverage_percent": 70.01,
+		"annualized_return_percent": 27.29,
+		"adj_annualized_return_percent": 38.98,		<-- annualised return adjusted to 1x
+		"adj_max_drawdown": 5.71,					<-- max drawdown in percentages, adjusted to 1x
+		"realized_pnl": 30477.62417482333,			<-- In dollars, with commissions already deducted.
+		"total_commission": 9453.224436398772,
+		"hit_ratio": 0.6222222222222222,
+		"num_tp": 84,
+		"num_sl": 51,
+		"num_hc": 0,
+		"num_entry": 135,
+		"data_fetch_elapsed_ms": 3352.9624938964844,
+		"scenario_elapsed_ms": 1854886.6140842438,
+		"num_exceptions": 0
+	}
+	2026-11-30 14:01:35,630 Trade extract: backtest_macd_crosses_strategy_15m_tc_20260101_ETHUSDTUSDT_trades.csv
 
     Basic strategy tuning:
         In this example, hit ratio 0.5636 (~ 56%) means you TP more often than SL. It's about balanced as it's near 50%.
-        So you may try increase --tp_min_percent by 0.1% for example. What you **wish** to see is realized_pnl increase significantly while hit_ratio hold around 50-56%.
+        So you may try increase --tp_min_percent by 0.1% for example. What you **wish** to see is:
+			- sharpe_ratio improved
+			- max_drawdown decreased
+			- adj_annualized_return_percent increased (This is annualised realized_pnl, adjusted to 1x leverage)
+			- adj_max_drawdown decreased (This is max_drawdown, adjusted to 1x leverage)
+			- hit_ratio hold around 50-56%
+		That'd be the ideal scenario.
+		
         This is basically Parameter Brute Forcing, sometimes you may decent TP/SL targets brute forcing. Other times, you don't.
