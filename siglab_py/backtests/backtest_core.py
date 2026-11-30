@@ -2066,12 +2066,6 @@ def run_scenario(
     num_trades_peryear = round(num_trades_perday*365, 2)
     num_trades_permo = round(num_trades_peryear/12, 2) 
 
-    # Sharpe is very sensitive to resample freq
-    if num_trades_perday>=1:
-        algo_param['return_resample_freq'] = "D"
-    elif num_trades_perday<0.5:
-        algo_param['return_resample_freq'] = "W"
-
     simple_periods_pnl = pd_flattened_trades['trade_pnl_less_comm_and_slippage'].sum()
     simple_periods_return = round(simple_periods_pnl/ initial_cash * 100, 2)
     resampled_returns = pd_flattened_trades['interval_return'].resample(algo_param['return_resample_freq']).sum() # Resampled to Daily weekly ...etc.
