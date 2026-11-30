@@ -26,6 +26,10 @@ from siglab_py.util.trading_util import calc_eff_trailing_sl
 from siglab_py.util.analytic_util import compute_candles_stats, lookup_fib_target, partition_sliding_window
 from siglab_py.util.simple_math import bucket_series, bucketize_val
 
+'''
+Usage instructions: https://github.com/r0bbar/siglab/blob/master/siglab_py/README.backtest_core.md
+'''
+
 CACHE_DIR : str = "cache"
 
 def get_logger(report_name : str):
