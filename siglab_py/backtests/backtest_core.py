@@ -10,10 +10,13 @@ import uuid
 import math
 import json
 import inspect
+import numpy as np
 import pandas as pd
 from pprint import pformat
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+
+import quantstats as qs
 
 from ccxt.base.exchange import Exchange
 
@@ -126,6 +129,15 @@ def spawn_parameters(
         algo_param['start_date'] = start_date
         algo_param['name'] = name
         algo_param['name_exclude_start_date'] = name_exclude_start_date
+
+        if 'risk_free_rate' not in algo_param:
+            algo_param['risk_free_rate'] = 0.035 # Just a default. 0.035 = 3.5%
+
+        if 'return_resample_freq' not in algo_param:
+            algo_param['return_resample_freq'] = "D" # D for daily, W for weekly
+
+        if 'return_calc_methodology' not in algo_param:
+            algo_param['return_calc_methodology']  = "log" # log or simple
 
         if 'max_trade_age_num_intervals' not in algo_param:
             algo_param['max_trade_age_num_intervals'] = None
@@ -989,7 +1001,8 @@ def run_scenario(
                             ref_row.has_inflection_point = True
 
                     else:
-                        logger.warning(f"{key} ref_row not found for year: {lo_year}, month: {lo_month}, day: {lo_day}")
+                        if algo_param['verbosity']<1000: # Optimization for Agentic assisted backtests: Reduce token burns (Agents reads everything from Terminal output)
+                            logger.warning(f"{key} ref_row not found for year: {lo_year}, month: {lo_month}, day: {lo_day}")
 
                     return ref_row
                 
@@ -2007,9 +2020,86 @@ def run_scenario(
     num_hc_tp = len([ x for x in all_trades if x['reason']=='HC' and x['trade_pnl']>0 ] )
     num_hc_sl = len([ x for x in all_trades if x['reason']=='HC' and x['trade_pnl']<=0 ] )
     num_hc = num_hc_tp + num_hc_sl
+
+    def calc_return(
+        initial_cash : float,
+        pd_flattened_trades : pd.DataFrame,
+        return_calc_methodology : str = 'log'
+    ):
+        pd_flattened_trades.sort_values(by=['trade_datetime'], ascending=[True])
+        pd_flattened_trades['trade_datetime'] = pd.to_datetime(pd_flattened_trades['trade_datetime'])
+        pd_flattened_trades['total_equity'] = pd_flattened_trades['trade_pnl_less_comm_and_slippage'].cumsum() # SLIPPAGE_COST_BPS
+        pd_flattened_trades['total_equity'] = pd_flattened_trades['total_equity'] + initial_cash
+
+        if return_calc_methodology=='simple':
+            pd_flattened_trades['interval_return'] = (pd_flattened_trades['total_equity'] / pd_flattened_trades['total_equity'].shift(1)) - 1 # Simple return
+            pd_flattened_trades['interval_return'].fillna(0, inplace=True)
+            pd_flattened_trades['cumulative_interval_return'] = (1 + pd_flattened_trades['interval_return']).cumprod() # cumprod is multiplicative, for Simple return
+
+        elif return_calc_methodology=='log':
+            pd_flattened_trades['interval_return'] = np.log(pd_flattened_trades['total_equity'] / pd_flattened_trades['total_equity'].shift(1)) # Log return
+            pd_flattened_trades['interval_return'].fillna(0, inplace=True)
+            pd_flattened_trades['cumulative_interval_return'] = pd_flattened_trades['interval_return'].cumsum() # cumsum is additive, for Log return
+
+            # Check against final total_equity: This assumes you trades opens bigger and bigger (re-invest gains, assuming it's making money)
+            pd_flattened_trades['growth_factor'] = np.exp(pd_flattened_trades['cumulative_interval_return'])
+            pd_flattened_trades['final_equity_check'] = initial_cash * pd_flattened_trades['growth_factor'] # Will be different from final 'total_equity' if your strategy don't re-invest gains, under or over leverage!
+
+        pd_flattened_trades['trade_datetime'] = pd.to_datetime(pd_flattened_trades['trade_datetime'])
+        pd_flattened_trades.set_index('trade_datetime', inplace=True)
+
+    pd_flattened_trades = pd.DataFrame(all_trades)
+    pd_flattened_trades = pd_flattened_trades[(pd_flattened_trades['reason'] != 'entry') & (pd_flattened_trades['reason'] != 'HC')]
+    pd_flattened_trades['slippage_cost'] = pd_flattened_trades['order_notional'] * algo_param['slippage_cost_bps']/10000
+    pd_flattened_trades['trade_pnl_less_comm_and_slippage'] = pd_flattened_trades['trade_pnl_less_comm'] - pd_flattened_trades['slippage_cost']
+    calc_return(initial_cash=initial_cash, pd_flattened_trades=pd_flattened_trades, return_calc_methodology=algo_param['return_calc_methodology'])
+
+    num_tp = pd_flattened_trades[pd_flattened_trades.reason.isin(['TP'])].shape[0]
+    num_trades = pd_flattened_trades[pd_flattened_trades.reason.isin(['TP', 'SL'])].shape[0]
+    hit_ratio = round(num_tp/num_trades, 2) * 100
+    duration_days = (pd_flattened_trades[pd_flattened_trades.reason.isin(['TP', 'SL'])].index.max() - pd_flattened_trades[pd_flattened_trades.reason.isin(['TP', 'SL'])].index.min()).days
+    num_trades_perday = num_trades/duration_days if duration_days>=1 else 0
+    num_trades_peryear = round(num_trades_perday*365, 2)
+    num_trades_permo = round(num_trades_peryear/12, 2) 
+
+    # Sharpe is very sensitive to resample freq
+    if num_trades_perday>=1:
+        algo_param['return_resample_freq'] = "D"
+    elif num_trades_perday<0.5:
+        algo_param['return_resample_freq'] = "W"
+
+    simple_periods_pnl = pd_flattened_trades['trade_pnl_less_comm_and_slippage'].sum()
+    simple_periods_return = round(simple_periods_pnl/ initial_cash * 100, 2)
+    resampled_returns = pd_flattened_trades['interval_return'].resample(algo_param['return_resample_freq']).sum() # Resampled to Daily weekly ...etc.
+
+    metrics_series = qs.reports.metrics(
+        returns=resampled_returns,
+        rf=algo_param['risk_free_rate'],
+        mode='full',
+        display=False
+    ).to_dict()
+    cumulative_return = round(metrics_series['Strategy']['Cumulative Return'] *100, 2)
+    sharpe_ratio = float(metrics_series['Strategy']['Sharpe']) if metrics_series['Strategy']['Sharpe']!='-' else None
+    max_drawdown = round(abs(metrics_series['Strategy']['Max Drawdown']) * 100, 2) if metrics_series['Strategy']['Max Drawdown']!='' else 0
+    
+    annualized_return_percent = round(cumulative_return/duration_days*365, 2)
+    mean_leverage_percent = round(pd_flattened_trades['current_position_usdt'].mean()/initial_cash*100, 2)
+
+    # Adjust to 1x leverage
+    adj_annualized_return_percent = round(annualized_return_percent / (mean_leverage_percent/100), 2) 
+    adj_max_drawdown = round(max_drawdown / (mean_leverage_percent/100), 2)
+
+    summary = f"simple_periods_return: {simple_periods_return}%, mean_leverage_percent: {mean_leverage_percent}%, hit_ratio: {hit_ratio}%, cumulative_return: {cumulative_return}% (Annualised {adj_annualized_return_percent}% adjusted to 1x), sharpe_ratio: {sharpe_ratio}, max_drawdown: {max_drawdown}% ({adj_max_drawdown}% adjusted to 1x), num_trades: {num_trades}, duration_days: {duration_days}, num_trades_permo: {num_trades_permo}"
+    print(summary)
                  
     return {
+        'sharpe_ratio' : sharpe_ratio,
+        'max_drawdown' : max_drawdown,
         'realized_pnl' : sum([x['trade_pnl'] for x in all_trades if 'trade_pnl' in x]) - gloabl_state.total_commission,
+        'mean_leverage_percent' : mean_leverage_percent,
+        'annualized_return_percent' : annualized_return_percent,
+        'adj_annualized_return_percent' : adj_annualized_return_percent,
+        'adj_max_drawdown' : adj_max_drawdown,
         'total_commission' : gloabl_state.total_commission,
         'hit_ratio' : (num_tp + num_hc_tp) / (num_tp + num_sl + num_hc),
         'num_tp' : num_tp,
@@ -2075,7 +2165,7 @@ def run_all_scenario(
 
     i : int = 1
     algo_results : List[Dict] = []
-    best_realized_pnl, best_algo_result = 0, None
+    best_sharpe_ratio, best_algo_result = float('-inf'), None
     for algo_param in algo_params:
 
         algo_result : Dict = {
@@ -2459,7 +2549,15 @@ def run_all_scenario(
             'asymmetric_tp_bps' : algo_param['asymmetric_tp_bps'] if 'asymmetric_tp_bps' in algo_param else 0,
 
             # Key output
+            'sharpe_ratio' : result['sharpe_ratio'],
+            'max_drawdown' : result['max_drawdown'],
+            'mean_leverage_percent' : result['mean_leverage_percent'],
+
+            'annualized_return_percent' : result['annualized_return_percent'],
+            'adj_annualized_return_percent' : result['adj_annualized_return_percent'], # This is annualised realized_pnl, adjusted to 1x leverage.
+            'adj_max_drawdown' : result['adj_max_drawdown'], # This is max_drawdown, adjusted to 1x leverage
             'realized_pnl' : result['realized_pnl'], # Commission already taken out
+
             'total_commission' : result['total_commission'],
             'hit_ratio' : result['hit_ratio'],
             'num_tp' : result['num_tp'],
@@ -2477,7 +2575,8 @@ def run_all_scenario(
         logger.info(f"Done ({i}/{len(algo_params)}) {algo_param['name_exclude_start_date']}")
         logger.info(json.dumps(algo_result['summary'], indent=4))
 
-        if result['realized_pnl']>best_realized_pnl or not best_algo_result:
+        if result['sharpe_ratio'] and result['sharpe_ratio']>best_sharpe_ratio or not best_algo_result:
+            best_sharpe_ratio = result['sharpe_ratio']
             best_algo_result = algo_result['summary']
         
         i = i + 1
