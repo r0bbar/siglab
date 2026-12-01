@@ -276,6 +276,7 @@ enable_sliced_entry = args['enable_sliced_entry']
 asymmetric_tp_bps : int = args['asymmetric_tp_bps']
 some_multiples : float = args['some_multiples']
 verbosity : int = args['verbosity']
+backtests_summary_file_name : str = args['backtests_summary_file_name']
 
 ccxt_exchange_map = {
     'binance': ccxt.binance,
