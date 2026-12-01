@@ -55,8 +55,10 @@ ALLOWED_TOOLS = [
     # Added for the current toolset (NOT in the original list) -- remove if unwanted:
     "search_codebase",
     "ask_question",
+    "pdf-reader__pdf_info",
+    "pdf-reader__pdf_read_all"
 ]
-ALLOWED_TOOL_PREFIXES = ["adaptive-memory__", "composio_"]
+ALLOWED_TOOL_PREFIXES = ["adaptive-memory__", "composio_", "pdf-reader__"]
 
 DEBUG_LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook_debug.log")
 
