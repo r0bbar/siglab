@@ -56,7 +56,8 @@ ALLOWED_TOOLS = [
     "search_codebase",
     "ask_question",
     "pdf-reader__pdf_info",
-    "pdf-reader__pdf_read_all"
+    "pdf-reader__pdf_read_all",
+    "pdf-reader__pdf_read_pages"
 ]
 ALLOWED_TOOL_PREFIXES = ["adaptive-memory__", "composio_", "pdf-reader__"]
 
