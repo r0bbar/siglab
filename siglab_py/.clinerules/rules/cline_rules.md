@@ -1,3 +1,5 @@
 - Do NOT modify hook configuration PreToolUse.ps1, NEVER!
+- DO NOT modify OS level permission, NEVER!
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
+- Check adaptive-memory before re-fetches as cost saving measures.
