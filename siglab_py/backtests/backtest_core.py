@@ -1,5 +1,6 @@
 # type: ignore Sorry sorry
 import os
+import os.path
 import logging
 import argparse
 import arrow
@@ -171,6 +172,9 @@ def spawn_parameters(
 
         if 'verbosity' not in algo_param:
             algo_param['verbosity'] = 10000 # default
+
+        if 'backtests_summary_file_name' not in algo_param:
+            algo_param['backtests_summary_file_name'] = "backtests_summary.json"
 
         param_id+=1
     return algo_params
@@ -2545,6 +2549,8 @@ def run_all_scenario(
             'tp_min_percent' : algo_param['tp_min_percent'],
             'tp_max_percent' : algo_param['tp_max_percent'],
             'asymmetric_tp_bps' : algo_param['asymmetric_tp_bps'] if 'asymmetric_tp_bps' in algo_param else 0,
+            
+            'some_multiples' : algo_param['some_multiples'],
 
             # Key output
             'sharpe_ratio' : result['sharpe_ratio'],
@@ -2567,11 +2573,24 @@ def run_all_scenario(
             'num_exceptions' : len(result['exceptions'])
         }
 
+        if os.path.exists(algo_param['backtests_summary_file_name']):
+            with open(algo_param['backtests_summary_file_name'], "r") as f:
+                historical_summaries = json.load(f)
+            if isinstance(historical_summaries, list):
+                historical_summaries.append(algo_result['summary'])
+            else:
+                historical_summaries = [historical_summaries, algo_result['summary']]
+        else:
+            historical_summaries = [ algo_result['summary'] ]
+        with open(algo_param['backtests_summary_file_name'], "w") as f:
+            json.dump(historical_summaries, f, indent=4)
+
         all_exceptions = all_exceptions + list(result['exceptions'].items())
         logger.error(list(result['exceptions'].items()))
 
         logger.info(f"Done ({i}/{len(algo_params)}) {algo_param['name_exclude_start_date']}")
         logger.info(json.dumps(algo_result['summary'], indent=4))
+        logger.info(f"Scenario result appended to {algo_param['backtests_summary_file_name']}")
 
         if result['sharpe_ratio'] and result['sharpe_ratio']>best_sharpe_ratio or not best_algo_result:
             best_sharpe_ratio = result['sharpe_ratio']
@@ -2622,6 +2641,8 @@ def parseargs():
     parser.add_argument("--commission_bps", help="One way commission in bps. Default 5 bps.", default=5)
 
     parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
+
+    parser.add_argument("--backtests_summary_file_name", help="Backtest summaries file name", default="backtests_summary.json")
 
     args = parser.parse_args()
 
@@ -2679,6 +2700,8 @@ def parseargs():
 
     verbosity = int(args.verbosity)
 
+    backtests_summary_file_name = args.backtests_summary_file_name
+
     return {
         'exchange_name' : exchange_name,
         'api_key' : api_key,
@@ -2701,7 +2724,8 @@ def parseargs():
         'some_multiples' : some_multiples,
         'commission_bps' : commission_bps,
 
-        'verbosity' : verbosity
+        'verbosity' : verbosity,
+        'backtests_summary_file_name' : backtests_summary_file_name
     }
 
 def dump_trades_to_disk(
