@@ -2633,6 +2633,9 @@ def parseargs():
     parser.add_argument("--tp_max_percent", help="default 200 bps", default=2.0)
     parser.add_argument("--sl_hard_percent", help="default 100 bps", default=1.0)
 
+    parser.add_argument("--hi_stats_computed_over_how_many_candles", help="Sliding window size, in # intervals, for pd_hi_candles. default=None (i.e. Don't override config in strategy file)", default=None)
+    parser.add_argument("--lo_stats_computed_over_how_many_candles", help="Sliding window size, in # intervals, for pd_lo_candles. default=None (i.e. Don't override config in strategy file)", default=None)
+
     parser.add_argument("--block_entries_on_impacting_ecoevents", help="Block entries on economic event? Y (default) or N", default=True)
     parser.add_argument("--enable_sliced_entry", help="Block entries on economic event? Y or N (default)", default=False)
     
@@ -2677,6 +2680,9 @@ def parseargs():
     tp_max_percent = float(args.tp_max_percent)
     sl_hard_percent = float(args.sl_hard_percent)
 
+    hi_stats_computed_over_how_many_candles = int(args.hi_stats_computed_over_how_many_candles) if args.hi_stats_computed_over_how_many_candles else None
+    lo_stats_computed_over_how_many_candles = int(args.lo_stats_computed_over_how_many_candles) if args.lo_stats_computed_over_how_many_candles else None
+
     if args.block_entries_on_impacting_ecoevents:
         if args.block_entries_on_impacting_ecoevents=='Y':
             block_entries_on_impacting_ecoevents = True
@@ -2716,6 +2722,9 @@ def parseargs():
         'tp_min_percent' : tp_min_percent,
         'tp_max_percent' : tp_max_percent,
         'sl_hard_percent' : sl_hard_percent,
+
+        'hi_stats_computed_over_how_many_candles' : hi_stats_computed_over_how_many_candles,
+        'lo_stats_computed_over_how_many_candles' : lo_stats_computed_over_how_many_candles,
         
         'block_entries_on_impacting_ecoevents' : block_entries_on_impacting_ecoevents,
         'enable_sliced_entry'  : enable_sliced_entry,

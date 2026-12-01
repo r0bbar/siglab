@@ -303,6 +303,8 @@ tp_min_percent = args['tp_min_percent']
 tp_max_percent = args['tp_max_percent']
 sl_hard_percent = args['sl_hard_percent']
 sl_hard_percent_values = [ sl_hard_percent ]
+hi_stats_computed_over_how_many_candles = args['hi_stats_computed_over_how_many_candles']
+lo_stats_computed_over_how_many_candles = args['lo_stats_computed_over_how_many_candles']
 target_atr_multiplier = some_multiples
 
 start_dates = [ start_date ]
@@ -310,10 +312,16 @@ start_dates = [ start_date ]
 _hi_how_many_candles_values = []
 _lo_how_many_candles_values = []
 for x in hi_how_many_candles_values:
-    _hi_how_many_candles_values.append((x[0], x[1], 24*num_days))
+    if hi_stats_computed_over_how_many_candles:
+        _hi_how_many_candles_values.append((x[0], hi_stats_computed_over_how_many_candles, 24*num_days))
+    else:
+        _hi_how_many_candles_values.append((x[0], x[1], 24*num_days))
 hi_how_many_candles_values = _hi_how_many_candles_values
 for x in lo_how_many_candles_values:
-    _lo_how_many_candles_values.append((x[0], x[1], 4*24*num_days))
+    if lo_stats_computed_over_how_many_candles:
+        _lo_how_many_candles_values.append((x[0], lo_stats_computed_over_how_many_candles, 4*24*num_days))
+    else:
+        _lo_how_many_candles_values.append((x[0], x[1], 4*24*num_days))
 lo_how_many_candles_values = _lo_how_many_candles_values
 
 full_report_name = f"{REPORT_NAME}_{start_dates[0].strftime('%Y%m%d')}"
