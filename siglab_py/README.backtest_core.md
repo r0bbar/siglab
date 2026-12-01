@@ -99,4 +99,4 @@ Notes:
 			- adj_annualized_return_percent > adj_max_drawdown
 		That'd be the ideal scenario.
 		
-        This is basically Parameter Brute Forcing, sometimes you may decent TP/SL targets brute forcing. Other times, you don't.
+        This is basically Parameter Brute Forcing, sometimes you may find decent TP/SL targets simply by brute forcing, nearer vs longer targets, different sliding window sizes ... etc. Other times, you don't.
