@@ -96,6 +96,7 @@ Notes:
 			- adj_annualized_return_percent increased (This is annualised realized_pnl, adjusted to 1x leverage)
 			- adj_max_drawdown decreased (This is max_drawdown, adjusted to 1x leverage)
 			- hit_ratio hold around 50-56%
+			- adj_annualized_return_percent > adj_max_drawdown
 		That'd be the ideal scenario.
 		
         This is basically Parameter Brute Forcing, sometimes you may decent TP/SL targets brute forcing. Other times, you don't.
