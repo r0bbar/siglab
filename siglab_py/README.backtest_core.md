@@ -38,7 +38,9 @@ Notes:
     --verbosity: backtest_core logs a line reporting total. Default 10000 which is not verbose at all. The purpose is to minimize terminal output. 
         For humans managed back tests, you probably want more frequent updates, set --verbosity to 100.
         For AI agents managed back tests, you probably want safe token, set --verbosity to 10000.
-        
+    --backtests_trade_csv_tag: add a tag to trade extract file name, the csv file backtest_core spits out at the end of back test
+		trade_extract_filename : str = f"{full_report_name}_{white_list_tickers[0].replace(':','').replace('/','')}_{backtests_trade_csv_tag}trades.csv"
+	--backtests_summary_file_name: backtest_core spits out a summary at end of each back test containing hit ratio, pnl, Sharpe ...etc. Default: backtests_summary.json (If existing file found, backtest_core would append to it)
 
 3. Terminal output
 
