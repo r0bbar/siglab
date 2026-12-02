@@ -2645,7 +2645,8 @@ def parseargs():
 
     parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
 
-    parser.add_argument("--backtests_summary_file_name", help="Backtest summaries file name", default="backtests_summary.json")
+    parser.add_argument("--backtests_trade_csv_tag", help="Backtest trade csv tag (part of csv file name), Default: None", default=None)
+    parser.add_argument("--backtests_summary_file_name", help="Backtest summaries file name. Default: backtests_summary.json", default="backtests_summary.json")
 
     args = parser.parse_args()
 
@@ -2706,6 +2707,7 @@ def parseargs():
 
     verbosity = int(args.verbosity)
 
+    backtests_trade_csv_tag = args.backtests_trade_csv_tag
     backtests_summary_file_name = args.backtests_summary_file_name
 
     return {
@@ -2734,6 +2736,8 @@ def parseargs():
         'commission_bps' : commission_bps,
 
         'verbosity' : verbosity,
+
+        'backtests_trade_csv_tag' : backtests_trade_csv_tag,
         'backtests_summary_file_name' : backtests_summary_file_name
     }
 
