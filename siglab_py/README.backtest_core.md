@@ -32,6 +32,8 @@ Notes:
 	--tp_max_percent: How deep you can TP is capped by --tp_max_percent
 	sl_hard_percent: Hard stop threshold in percent
 	--some_multiples: This is up for individual back test how this is interpreted
+	--hi_stats_computed_over_how_many_candles: sliding window size for pd_hi_candles, default None (i.e. Don't override config from strategy file)
+	--lo_stats_computed_over_how_many_candles: sliding window size for pd_lo_candles, default None (i.e. Don't override config from strategy file)
 	--commission_bps: Commision (one way) in bps. For crypto, it's generally ~ 5 bps for retails. Slippage is separate param 'slippage_cost_bps' (Not passed in via parseargs, change in strategy file directly). For tradfi futures, ~ 15 bps one way.
     --verbosity: backtest_core logs a line reporting total. Default 10000 which is not verbose at all. The purpose is to minimize terminal output. 
         For humans managed back tests, you probably want more frequent updates, set --verbosity to 100.
