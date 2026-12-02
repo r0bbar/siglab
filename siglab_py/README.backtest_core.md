@@ -104,3 +104,8 @@ Notes:
 		That'd be the ideal scenario.
 		
         This is basically Parameter Brute Forcing, sometimes you may find decent TP/SL targets simply by brute forcing, nearer vs longer targets, different sliding window sizes ... etc. Other times, you don't.
+		
+	Reminder: Sharpe is sensitive to these parameters
+		risk_free_rate : float = 0.035 # 0.035 = 3.5%
+		return_resample_freq = "D" # D for daily, W for weekly <-- Sharpe much higher generally if evaluated weekly
+		return_calc_methodology = "log" # log or simple
