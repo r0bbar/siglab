@@ -323,6 +323,8 @@ for x in lo_how_many_candles_values:
     else:
         _lo_how_many_candles_values.append((x[0], x[1], 4*24*num_days))
 lo_how_many_candles_values = _lo_how_many_candles_values
+del hi_stats_computed_over_how_many_candles
+del lo_stats_computed_over_how_many_candles
 
 full_report_name = f"{REPORT_NAME}_{start_dates[0].strftime('%Y%m%d')}"
 trade_extract_filename : str = f"{full_report_name}_{white_list_tickers[0].replace(':','').replace('/','')}_trades.csv"
