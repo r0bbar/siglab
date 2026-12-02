@@ -3,3 +3,4 @@
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
 - Check adaptive-memory before re-fetches as cost saving measures.
+- Ask for approval before trying to parse log files. They are often big files, and we try to conserve tokens.
