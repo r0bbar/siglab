@@ -276,6 +276,7 @@ enable_sliced_entry = args['enable_sliced_entry']
 asymmetric_tp_bps : int = args['asymmetric_tp_bps']
 some_multiples : float = args['some_multiples']
 verbosity : int = args['verbosity']
+backtests_trade_csv_tag : str = args['backtests_trade_csv_tag']
 backtests_summary_file_name : str = args['backtests_summary_file_name']
 
 ccxt_exchange_map = {
@@ -327,7 +328,7 @@ del hi_stats_computed_over_how_many_candles
 del lo_stats_computed_over_how_many_candles
 
 full_report_name = f"{REPORT_NAME}_{start_dates[0].strftime('%Y%m%d')}"
-trade_extract_filename : str = f"{full_report_name}_{white_list_tickers[0].replace(':','').replace('/','')}_trades.csv"
+trade_extract_filename : str = f"{full_report_name}_{white_list_tickers[0].replace(':','').replace('/','')}_{backtests_trade_csv_tag}trades.csv"
 
 logger = get_logger(full_report_name)
 
