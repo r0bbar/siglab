@@ -2708,6 +2708,8 @@ def parseargs():
     verbosity = int(args.verbosity)
 
     backtests_trade_csv_tag = args.backtests_trade_csv_tag
+    if backtests_trade_csv_tag:
+        backtests_trade_csv_tag += "_"
     backtests_summary_file_name = args.backtests_summary_file_name
 
     return {
