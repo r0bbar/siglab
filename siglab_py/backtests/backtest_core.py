@@ -2645,7 +2645,7 @@ def parseargs():
 
     parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
 
-    parser.add_argument("--backtests_trade_csv_tag", help="Backtest trade csv tag (part of csv file name), Default: None", default=None)
+    parser.add_argument("--backtests_trade_csv_tag", help="Backtest trade csv tag (part of csv file name), Default: None", default='')
     parser.add_argument("--backtests_summary_file_name", help="Backtest summaries file name. Default: backtests_summary.json", default="backtests_summary.json")
 
     args = parser.parse_args()
