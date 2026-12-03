@@ -1,8 +1,11 @@
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Union
 import json
 from pathlib import Path
+
+import pandas as pd
+import numpy as np
 
 from util.market_data_util import *
 
@@ -51,6 +54,89 @@ class MarketDataUtilTests(unittest.TestCase):
             assert(expectation==actual)
             i+=1
         
+    def test_session_high_low_freeze_after_close(self):
+        '''
+        Regression for *_session_high/low, they are NOT a sliding window.
+            inside a session     : running extreme of the CURRENT session, lagged 1 bar (no lookahead)
+            1st bar of a session : NaN - it cannot know its own session yet, and it must not inherit
+                                   the level of the session that just closed
+            after the close      : the completed session extreme, FROZEN until the next session opens
+
+        The old rolling(12h) implementation broke both ends for APAC, whose session is 13h long while
+        consecutive APAC sessions are only 11h apart: by the time the session closed, the window had
+        already dropped the session's first hour, and when the next session opened the window still
+        contained the last hour of the previous one.
+        '''
+        def _ts(hour_offset : int) -> int:
+            '''Timestamp of 2026-11-17 00:00 UTC + hour_offset hours. (Winter: APAC 21..9, EMEA 8..16, AMER 14..21)'''
+            return int((datetime(2026, 11, 17, 0, 0, tzinfo=timezone.utc) + timedelta(hours=hour_offset)).timestamp() * 1000)
+
+        NUM_HOURS : int = 72
+        APAC_OPEN_HOUR_OFFSET : int = 45      # 2026-11-18 21:00 UTC
+        APAC_LAST_HOUR_OFFSET : int = 57      # 2026-11-19 09:00 UTC (APAC closes 09:59)
+        PREVIOUS_APAC_HIGH : float = 777.0    # belongs to the PREVIOUS APAC session, must not leak forward
+        FIRST_HOUR_HIGH : float = 999.0       # set in the APAC session's very own 1st bar
+        MID_SESSION_HIGH : float = 990.0      # lower high, set later in that same session
+        FIRST_HOUR_LOW : float = 1.0
+
+        pd_candles = pd.DataFrame([
+            {
+                'exchange' : 'test',
+                'symbol' : 'TEST/USDT',
+                'timestamp_ms' : _ts(i),
+                'open' : 100.0,
+                'high' : 100.5,
+                'low' : 99.5,
+                'close' : 100.0,
+                'volume' : 1.0
+            } for i in range(NUM_HOURS)
+        ])
+
+        pd_candles.loc[pd_candles['timestamp_ms']==_ts(27), 'high'] = PREVIOUS_APAC_HIGH
+        pd_candles.loc[pd_candles['timestamp_ms']==_ts(APAC_OPEN_HOUR_OFFSET), 'high'] = FIRST_HOUR_HIGH
+        pd_candles.loc[pd_candles['timestamp_ms']==_ts(APAC_OPEN_HOUR_OFFSET), 'low'] = FIRST_HOUR_LOW
+        pd_candles.loc[pd_candles['timestamp_ms']==_ts(51), 'high'] = MID_SESSION_HIGH
+
+        fix_column_types(pd_candles=pd_candles, validation_max_gaps=None)
+
+        def _level(reg : str, col : str, hour_offset : int) -> float:
+            row = pd_candles[pd_candles['timestamp_ms']==_ts(hour_offset)]
+            assert row.shape[0]==1, f"expected exactly 1 candle at hour offset {hour_offset}, got {row.shape[0]}"
+            return float(row[f'{reg}_session_{col}'].iloc[0])
+
+        # 1) The session open knows nothing yet - in particular it must not inherit 777.0 from the session that just closed
+        assert pd.isna(_level('apac','high',APAC_OPEN_HOUR_OFFSET)), "apac_session_high leaked the previous APAC session"
+        assert pd.isna(_level('apac','low',APAC_OPEN_HOUR_OFFSET)), "apac_session_low leaked the previous APAC session"
+
+        # 2) The running value picks up the session's own first bar
+        assert _level('apac','high',APAC_OPEN_HOUR_OFFSET+1)==FIRST_HOUR_HIGH
+        assert _level('apac','low',APAC_OPEN_HOUR_OFFSET+1)==FIRST_HOUR_LOW
+
+        # 3) Still there on the session's LAST bar - the first hour must not have slid out of a 12h window
+        assert _level('apac','high',APAC_LAST_HOUR_OFFSET)==FIRST_HOUR_HIGH, "apac_session_high lost its first hour"
+        assert _level('apac','low',APAC_LAST_HOUR_OFFSET)==FIRST_HOUR_LOW, "apac_session_low lost its first hour"
+
+        # 4) Frozen after the close, all the way to the next session open
+        for hour_offset in [APAC_LAST_HOUR_OFFSET+1, APAC_LAST_HOUR_OFFSET+3, APAC_LAST_HOUR_OFFSET+6, APAC_LAST_HOUR_OFFSET+9, APAC_LAST_HOUR_OFFSET+11]:
+            assert _level('apac','high',hour_offset)==FIRST_HOUR_HIGH, f"apac_session_high not frozen at hour offset {hour_offset}"
+            assert _level('apac','low',hour_offset)==FIRST_HOUR_LOW, f"apac_session_low not frozen at hour offset {hour_offset}"
+
+        # 5) Same guarantees for all three regions, stated generically:
+        #    one value per flat stretch, equal to the COMPLETED session extreme, and blank at every session open
+        for reg in ['apac', 'emea', 'amer']:
+            trading_hr_flag = pd_candles[f'{reg}_trading_hr'].astype(bool)
+            session_id = (trading_hr_flag != trading_hr_flag.shift(fill_value=False)).cumsum().where(trading_hr_flag)
+            session_start = trading_hr_flag & ~trading_hr_flag.shift(1, fill_value=False)
+            outside_session = ~trading_hr_flag
+            for col, agg_fn in (('high','max'), ('low','min')):
+                level = pd_candles[f'{reg}_session_{col}']
+                completed_extreme = pd_candles[col].where(trading_hr_flag).groupby(session_id).transform(agg_fn)
+                assert level[session_start].isna().all(), f"{reg}_session_{col} is not blank at a session open"
+                num_distinct_per_flat_stretch = level[outside_session].groupby(session_id.ffill()[outside_session]).nunique(dropna=True)
+                assert (num_distinct_per_flat_stretch<=1).all(), f"{reg}_session_{col} kept changing after the session closed"
+                level_diff = (level[outside_session] - completed_extreme.ffill()[outside_session]).abs()
+                assert (level_diff.dropna()<=1e-9).all(), f"{reg}_session_{col} is not the completed session extreme after the close"
+
     def test_ticker_change_map_util(self):
         '''
         Example OKX managers decide to give work to customers https://www.okx.com/help/okx-will-rename-xautusdt-perpetual-to-xauusdt-perpetual

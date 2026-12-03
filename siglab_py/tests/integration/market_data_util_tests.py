@@ -87,6 +87,27 @@ class MarketDataUtilTests(unittest.TestCase):
             assert pd_candles['timestamp_ms'].notna().all(), "timestamp_ms column contains NaN values."
             assert pd_candles['timestamp_ms'].is_monotonic_increasing, "Timestamps are not in ascending order."
 
+            '''_*_session_high/low are NOT a sliding window, after a session closes its high/low must be frozen.
+            Checked here on real exchange data (see unit test test_session_high_low_freeze_after_close for the spec):
+                1) blank on a session's 1st bar -> no level inherited from the session that just closed
+                2) exactly one value per flat stretch -> the level is a step, it does not keep sliding
+                3) that value == the completed session's extreme -> frozen at the right number
+            '''
+            for reg in ['apac', 'emea', 'amer']:
+                trading_hr_flag = pd_candles[f'{reg}_trading_hr'].astype(bool)
+                session_id = (trading_hr_flag != trading_hr_flag.shift(fill_value=False)).cumsum().where(trading_hr_flag)
+                session_start = trading_hr_flag & ~trading_hr_flag.shift(1, fill_value=False)
+                outside_session = ~trading_hr_flag
+                for col, agg_fn in (('high','max'), ('low','min')):
+                    level = pd_candles[f'{reg}_session_{col}']
+                    assert level.notna().any(), f"{reg}_session_{col} is all NaN."
+                    assert level[session_start].isna().all(), f"{reg}_session_{col} is not blank at a session open (leaking the previous session)."
+                    num_distinct_per_flat_stretch = level[outside_session].groupby(session_id.ffill()[outside_session]).nunique(dropna=True)
+                    assert (num_distinct_per_flat_stretch<=1).all(), f"{reg}_session_{col} kept changing after the session closed (not frozen)."
+                    completed_extreme = pd_candles[col].where(trading_hr_flag).groupby(session_id).transform(agg_fn)
+                    level_diff = (level[outside_session] - completed_extreme.ffill()[outside_session]).abs()
+                    assert (level_diff.dropna()<=1e-9).all(), f"{reg}_session_{col} is not the completed session extreme after the close."
+
     def test_fetch_candles_ccxt_with_ticker_change_map(self):
         ticker_change_map : List[Dict[str, Union[str, int]]] = [
             {
