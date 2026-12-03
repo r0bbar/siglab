@@ -559,24 +559,21 @@ def timestamp_to_datetime_cols(
         lambda x: "AMER" in timestamp_to_active_trading_regions(x)
     )
 
-    _num_ms_12h = 12 * 60 * 60 * 1000
-    _median_gap_ms = pd_candles['timestamp_ms'].diff().median()
-    _window_12h_num_intervals = max(1, int(round(_num_ms_12h / _median_gap_ms))) if pd.notna(_median_gap_ms) and _median_gap_ms > 0 else 1
-
-    _high = pd_candles['high'].where(pd_candles['apac_trading_hr'])
-    pd_candles['apac_session_high'] = _high.rolling(window=_window_12h_num_intervals, min_periods=1).max().shift(1)
-    _high = pd_candles['high'].where(pd_candles['emea_trading_hr'])
-    pd_candles['emea_session_high'] = _high.rolling(window=_window_12h_num_intervals, min_periods=1).max().shift(1)
-    _high = pd_candles['high'].where(pd_candles['amer_trading_hr'])
-    pd_candles['amer_session_high'] = _high.rolling(window=_window_12h_num_intervals, min_periods=1).max().shift(1)
-
-    _low = pd_candles['low'].where(pd_candles['apac_trading_hr'])
-    pd_candles['apac_session_low'] = _low.rolling(window=_window_12h_num_intervals, min_periods=1).min().shift(1)
-    _low = pd_candles['low'].where(pd_candles['emea_trading_hr'])
-    pd_candles['emea_session_low'] = _low.rolling(window=_window_12h_num_intervals, min_periods=1).min().shift(1)
-    _low = pd_candles['low'].where(pd_candles['amer_trading_hr'])
-    pd_candles['amer_session_low'] = _low.rolling(window=_window_12h_num_intervals, min_periods=1).min().shift(1)
-
+    '''
+    Session high/low must be a STEP function, not a sliding window.
+    A rolling(12h) window was only ever correct where session_len <= 12h < gap_between_own_sessions.
+    That held for EMEA (9h session / 15h gap) and AMER (8h / 16h) but never for APAC (13h / 11h) - the
+    window is too short to cover an APAC session (truncating its end) and too long not to still reach
+    into the previous one (contaminating its start).
+    '''
+    for reg in ['apac', 'emea', 'amer']:
+        trading_hr_flag = pd_candles[f'{reg}_trading_hr'].fillna(False).astype(bool)
+        session_id = (trading_hr_flag != trading_hr_flag.shift(fill_value=False)).cumsum().where(trading_hr_flag)
+        for col, agg_fn in (('high', 'cummax'), ('low', 'cummin')):
+            cum_extreme = getattr(pd_candles[col].where(trading_hr_flag).groupby(session_id), agg_fn)()
+            lagged_extreme = cum_extreme.groupby(session_id).shift(1)
+            session_level = lagged_extreme.where(trading_hr_flag).mask(~trading_hr_flag, cum_extreme.ffill())
+            pd_candles[f'{reg}_session_{col}'] = session_level.to_numpy()
 
     pd_candles['timestamp_ms_gap'] = pd_candles['timestamp_ms'] - pd_candles['timestamp_ms'].shift(1)
     
