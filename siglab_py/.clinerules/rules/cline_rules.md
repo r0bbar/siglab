@@ -12,3 +12,4 @@
 - For git remote verbs (clone|fetch|pull|remote|push|submodule|ls-remote) the same command must contain one of ALLOWED_GIT_REPOS verbatim.
 - One command per run_commands call: a single denied command cancels the whole batch.
 - A tool that aborts with no message is a hook deny, not a transient failure: fix the offending token instead of retrying the same payload.
+- When make changes, only make locally. Do NOT push to git.
