@@ -4,3 +4,11 @@
 - Do NOT read any .env or credential files.
 - Check adaptive-memory before re-fetches as cost saving measures.
 - Ask for approval before trying to parse log files. They are often big files, and we try to conserve tokens.
+- The PreToolUse hook denies a tool call BEFORE it runs, and one denied command cancels the whole run_commands batch (it surfaces to the user as an opaque "abort"). If a tool aborts with no message, assume the hook denied it and re-read the payload for a blocked token instead of retrying the same payload.
+- Hook policy has ONE source of truth: .clinerules/hooks/PreToolUse.py (ALLOWED_FOLDERS, ALLOWED_GIT_REPOS, ALLOWED_TOOLS, ALLOWED_TOOL_PREFIXES, BLOCKED_ESCALATION_KEYWORDS). Never copy, remember or guess those lists as fact. Before a filesystem/git command, read them from the hook: Select-String -Path .clinerules/hooks/PreToolUse.py -Pattern 'ALLOWED_|BLOCKED_|GIT_REMOTE_VERBS' (or read_files, or an adaptive-memory entry invalidated by that file's LastWriteTime). A path is allowed only if the guard's own prefix match says so.
+- Any path below an allowed root is allowed at any depth (subdirectories are fine): reference a specific subdirectory rather than the bare root, because the guard's literal prefix match tolerates trailing junk after a subpath but not after a root.
+- Guard tokenizer invariants (visible only in the code, so they stay in rules): for run_commands the ENTIRE command string is whitespace-split, including quoted literals and @'...'@ here-string bodies, and each token is compared literally after quote/punctuation stripping. Therefore: no punctuation (; ) , & |) directly after a closing quote; no token starting with / ~ ./ ../ \\ or X:\ unless that path is inside an allowed root; and no recursive scan from a parent folder of an allowed root.
+- BLOCKED_ESCALATION_KEYWORDS is a plain regex scan over the whole command: sudo, runas, takeown, icacls ... grant, whoami /priv must not appear anywhere, even inside string literals or here-strings.
+- For git remote verbs (clone|fetch|pull|remote|push|submodule|ls-remote) the same command must contain one of ALLOWED_GIT_REPOS verbatim.
+- One command per run_commands call: a single denied command cancels the whole batch.
+- A tool that aborts with no message is a hook deny, not a transient failure: fix the offending token instead of retrying the same payload.
