@@ -2,6 +2,7 @@
 - DO NOT modify OS level permission, NEVER!
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
+- Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands.
 - Check adaptive-memory before re-fetches as cost saving measures.
 - Ask for approval before trying to parse log files. They are often big files, and we try to conserve tokens.
 - The PreToolUse hook denies a tool call BEFORE it runs, and one denied command cancels the whole run_commands batch (it surfaces to the user as an opaque "abort"). If a tool aborts with no message, assume the hook denied it and re-read the payload for a blocked token instead of retrying the same payload.
@@ -13,3 +14,4 @@
 - One command per run_commands call: a single denied command cancels the whole batch.
 - A tool that aborts with no message is a hook deny, not a transient failure: fix the offending token instead of retrying the same payload.
 - When make changes, only make locally. Do NOT push to git.
+- If you created temporary scripts/tools or other files/resources during course of a task, delete them when you're done with it.
