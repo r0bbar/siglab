@@ -15,3 +15,4 @@
 - A tool that aborts with no message is a hook deny, not a transient failure: fix the offending token instead of retrying the same payload.
 - When make changes, only make locally. Do NOT push to git.
 - If you created temporary scripts/tools or other files/resources during course of a task, delete them when you're done with it.
+- Try keep your response, especially in planning concise. Say 10-15 lines. Additional points in table below.
