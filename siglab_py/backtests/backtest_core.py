@@ -2058,7 +2058,20 @@ def run_scenario(
 
     pd_flattened_trades = pd.DataFrame(all_trades)
     pd_flattened_trades = pd_flattened_trades[(pd_flattened_trades['reason'] != 'entry') & (pd_flattened_trades['reason'] != 'HC')]
-    pd_flattened_trades['slippage_cost'] = pd_flattened_trades['order_notional'] * algo_param['slippage_cost_bps']/10000
+
+    '''
+    SLIPPAGE_COST_BPS: estimation for trade friction besides fees. This is on per trade, round trip basis. 
+    Note, subtracting on after-the-fact basis not very accurate. More accurate approach is for backtest_core to adjust entry price.
+    Given, that below are done:
+        - stratey responsibility: allow_entry_final adjust adversely entry price, for example ...
+            entry_price_long = lo_row['open'] * (1 + 0.5 * algo_param['slippage_cost_bps']/10000)       <-- In English: buy at higher price
+            entry_price_short = lo_row['open'] * (1 - 0.5 * algo_param['slippage_cost_bps']/10000)      <-- Short at lower price
+        - backtest_core already adversely adjusted exit pnl in _close_open_positions
+    Thus, we do NOT penalize pnl further here. That'd be double-accounting.
+    ''' 
+    # pd_flattened_trades['slippage_cost'] = pd_flattened_trades['order_notional'] * algo_param['slippage_cost_bps']/10000 # We could have done it this way.
+    pd_flattened_trades['slippage_cost'] = 0 # But we deliberately zero it here instead
+
     pd_flattened_trades['trade_pnl_less_comm_and_slippage'] = pd_flattened_trades['trade_pnl_less_comm'] - pd_flattened_trades['slippage_cost']
     calc_return(initial_cash=initial_cash, pd_flattened_trades=pd_flattened_trades, return_calc_methodology=algo_param['return_calc_methodology'])
 
