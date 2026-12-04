@@ -30,7 +30,8 @@ Notes:
 	--num_days: back test duration
 	--tp_min_percent: TP min threshold before trailing stop 'calc_eff_trailing_sl' is activated. Note once calc_eff_trailing_sl activated, you're protected from SL. So hit ratio very sensitive to --tp_min_percent
 	--tp_max_percent: How deep you can TP is capped by --tp_max_percent
-	sl_hard_percent: Hard stop threshold in percent
+	--tp_min_activation_fraction: Optional. Strategy specific. Fraction in (0, 1] multiplied to --tp_min_percent, which on its own can be dynamic, depending on Lambda implementation: allow_entry_final, trailing_stop_threshold_eval. Default 1.0 (i.e. leave --tp_min_percent unchanged)
+	--sl_hard_percent: Hard stop threshold in percent
 	--some_multiples: This is up for individual back test how this is interpreted
 	--hi_stats_computed_over_how_many_candles: sliding window size for pd_hi_candles, default None (i.e. Don't override config from strategy file)
 	--lo_stats_computed_over_how_many_candles: sliding window size for pd_lo_candles, default None (i.e. Don't override config from strategy file)
