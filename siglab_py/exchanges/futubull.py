@@ -32,6 +32,7 @@ Architecture: https://openapi.futunn.com/futu-api-doc/en/intro/intro.html
 
 python -mpip install futu-api
 
+VIP levels: https://vip.futunn.com/level-up
 Whatsapp support: Moomoo OpenAPI 1群
 
 Trading Futures
