@@ -807,6 +807,9 @@ def run_scenario(
                 lo_datetime = lo_row['datetime']
                 tm1 = lo_row_tm1['datetime']
 
+                if lo_datetime<algo_param['start_date']:
+                    continue
+
                 if lo_datetime>=end_date:
                     break
                 
