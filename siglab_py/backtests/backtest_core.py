@@ -2195,6 +2195,7 @@ def run_all_scenario(
         lo_num_intervals = int(lo_candle_size.replace(lo_candle_size[-1],""))
         lo_interval = lo_candle_size[-1]
         lo_how_many_candles = algo_param['lo_how_many_candles']
+        history_buffer_num_days = 0 if history_buffer_num_days not in algo_param else int(algo_param['history_buffer_num_days']) # Some strategy may require more historical data for example from stage_strat_specific_preentry_data lambda.
         if lo_interval=="m":
             test_end_date = test_start_date + timedelta(minutes=lo_num_intervals*lo_how_many_candles) 
             test_fetch_start_date = test_fetch_start_date - timedelta(minutes=algo_param['lo_stats_computed_over_how_many_candles']*2) 
@@ -2207,6 +2208,7 @@ def run_all_scenario(
             test_end_date = test_start_date + timedelta(days=lo_num_intervals*lo_how_many_candles) 
             test_fetch_start_date = test_fetch_start_date - timedelta(days=algo_param['lo_stats_computed_over_how_many_candles']*2) 
             test_end_date_ref = test_end_date + timedelta(days=algo_param['lo_stats_computed_over_how_many_candles']*4) 
+        test_fetch_start_date = test_fetch_start_date + timedelta(days=-history_buffer_num_days)
         test_end_date = test_end_date if test_end_date < max_test_end_date else max_test_end_date
         test_end_date_ref = test_end_date_ref if test_end_date_ref < max_test_end_date else max_test_end_date
         cutoff_ts = int(test_fetch_start_date.timestamp()) # in seconds
@@ -2656,6 +2658,8 @@ def parseargs():
     parser.add_argument("--some_multiples", help="Optional. Strategy specific variable 'multiples', however you want to interpret this whether it's std multiples? or atr multiples? Default 1", default=1)
     parser.add_argument("--tp_min_activation_fraction", help="Optional. Strategy specific. Fraction in (0, 1] multiplied to --tp_min_percent, which on its own can be dynamic, depending on Lambda implementation: allow_entry_final, trailing_stop_threshold_eval. Default 1.0 (i.e. leave --tp_min_percent unchanged)", default=1)
     parser.add_argument("--commission_bps", help="One way commission in bps. Default 5 bps.", default=5)
+    
+    parser.add_argument("--history_buffer_num_days", help="Some strategy may need more historical data, for example, from stage_strat_specific_preentry_data lambda. Default 0.", default = 0)
 
     parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
 
@@ -2720,6 +2724,8 @@ def parseargs():
 
     commission_bps = float(args.commission_bps)
 
+    history_buffer_num_days = int(args.history_buffer_num_days)
+
     verbosity = int(args.verbosity)
 
     backtests_trade_csv_tag = args.backtests_trade_csv_tag
@@ -2752,6 +2758,8 @@ def parseargs():
         'some_multiples' : some_multiples,
         'tp_min_activation_fraction' : tp_min_activation_fraction,
         'commission_bps' : commission_bps,
+
+        'history_buffer_num_days' : history_buffer_num_days
 
         'verbosity' : verbosity,
 
