@@ -2195,7 +2195,7 @@ def run_all_scenario(
         lo_num_intervals = int(lo_candle_size.replace(lo_candle_size[-1],""))
         lo_interval = lo_candle_size[-1]
         lo_how_many_candles = algo_param['lo_how_many_candles']
-        history_buffer_num_days = 0 if history_buffer_num_days not in algo_param else int(algo_param['history_buffer_num_days']) # Some strategy may require more historical data for example from stage_strat_specific_preentry_data lambda.
+        history_buffer_num_days = 0 if 'history_buffer_num_days' not in algo_param else int(algo_param['history_buffer_num_days']) # Some strategy may require more historical data for example from stage_strat_specific_preentry_data lambda.
         if lo_interval=="m":
             test_end_date = test_start_date + timedelta(minutes=lo_num_intervals*lo_how_many_candles) 
             test_fetch_start_date = test_fetch_start_date - timedelta(minutes=algo_param['lo_stats_computed_over_how_many_candles']*2) 
