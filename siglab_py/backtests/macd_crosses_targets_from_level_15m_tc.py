@@ -307,6 +307,10 @@ sl_hard_percent_values = [ sl_hard_percent ]
 hi_stats_computed_over_how_many_candles = args['hi_stats_computed_over_how_many_candles']
 lo_stats_computed_over_how_many_candles = args['lo_stats_computed_over_how_many_candles']
 target_atr_multiplier = some_multiples
+commission_bps = args['commission_bps']
+history_buffer_num_days = args['history_buffer_num_days']
+backtests_trade_csv_tag : str = args['backtests_trade_csv_tag']
+backtests_summary_file_name : str = args['backtests_summary_file_name']
 
 start_dates = [ start_date ]
 
