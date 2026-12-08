@@ -2658,7 +2658,7 @@ def parseargs():
     parser.add_argument("--some_multiples", help="Optional. Strategy specific variable 'multiples', however you want to interpret this whether it's std multiples? or atr multiples? Default 1", default=1)
     parser.add_argument("--tp_min_activation_fraction", help="Optional. Strategy specific. Fraction in (0, 1] multiplied to --tp_min_percent, which on its own can be dynamic, depending on Lambda implementation: allow_entry_final, trailing_stop_threshold_eval. Default 1.0 (i.e. leave --tp_min_percent unchanged)", default=1)
     parser.add_argument("--commission_bps", help="One way commission in bps. Default 5 bps.", default=5)
-    
+
     parser.add_argument("--history_buffer_num_days", help="Some strategy may need more historical data, for example, from stage_strat_specific_preentry_data lambda. Default 0.", default = 0)
 
     parser.add_argument("--verbosity", help="How often backtest_core logs. Set to small number for human initiated runs. For AI/Agents, set to higher number (default 10k intervals) to avoid unnecessary token burns.", default=10000)
@@ -2759,7 +2759,7 @@ def parseargs():
         'tp_min_activation_fraction' : tp_min_activation_fraction,
         'commission_bps' : commission_bps,
 
-        'history_buffer_num_days' : history_buffer_num_days
+        'history_buffer_num_days' : history_buffer_num_days,
 
         'verbosity' : verbosity,
 
