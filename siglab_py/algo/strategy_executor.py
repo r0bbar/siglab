@@ -35,7 +35,7 @@ from siglab_py.util.misc_util import get_public_ip
 from siglab_py.util.retry_util import retry
 from siglab_py.util.datetime_util import parse_trading_window, timestamp_to_active_trading_regions 
 from siglab_py.util.simple_math import compute_adjacent_levels, round_to_sigfigs
-from siglab_py.util.simple_str import is_int_string, is_float_string
+from siglab_py.util.simple_str import is_int_string, is_float_string, classify_ticker, base_ccy_from_ticker
 from siglab_py.util.market_data_util import async_instantiate_exchange, interval_to_ms, get_old_ticker, get_ticker_map
 from siglab_py.util.analytic_util import compute_volume_profile
 from siglab_py.util.trading_util import calc_eff_trailing_sl
@@ -315,6 +315,31 @@ Debug from VSCode, launch.json:
         7. #closed_candle_mutation: closed candles supposed to be immutable. But in reality, they aren't: For example late trade processed by exchanges.
         8. #lo_candles_interval_rolled: This marks when strategy_executor gets fresh candles upon candle rolls. For example if you're trading 1h bars, you may find #lo_candles_interval_rolled at 00:00:00:30, 00:00:01:30 ... etc (i.e. 30 seconds after candles rolls) depending on your candles_provider configuration: It's sensitive to --how_many_candles as explained above.
 
+    On every executed ENTRY and EXIT, strategy_executor also snaps two things to redis:
+        a. orderbook
+            redis key format: orderbooks:entry|exit:{symbol}:{exchange_name}:{ob['timestamp']}
+            Example: orderbooks:exit:BTC:binance:1720000000000
+
+        b. candles_w_ta (hi and lo timeframe)
+            redis key format: candles:entry|exit:{symbol}:{exchange_name}:{int(dt_now.timestamp() * 1000)}:hi|lo
+            Example:
+                candles:entry:BTC:binance:1720000000000:hi
+                candles:entry:BTC:binance:1720000000000:lo
+
+    Note,
+        a. Timestamps are in ms. Orderbook key uses the orderbook's own timestamp, candles key uses the loop's 'dt_now'.
+        b. hi_candles_w_ta and lo_candles_w_ta are snapped to separate keys, hence the ':hi' and ':lo' suffixes.
+        c. '{symbol}' is the base ccy for crypto tickers, i.e. 'BTC/USDT:USDT' --> 'BTC' (see base_ccy_from_ticker).
+           TradFi/unknown tickers, where base_ccy_from_ticker returns None, are used verbatim, e.g. 'HK.00700'.
+        d. TTLs: param['mds']['redis']['ob_ttl_ms'] and param['mds']['redis']['candles_ttl_ms'], both 5 years by default.
+           Nothing purges these keys in the meantime, so mind redis memory if your algo is chatty.
+        e. Candles are serialized the same way candles_ta_provider publishes them, i.e. json.dumps(pd_candles_w_ta.to_json(orient='records')).
+           To read back:
+                raw = redis_client.get(candles_key) # keys: redis_client.keys(pattern='candles:entry:*')
+                pd_candles_w_ta = pd.read_json(StringIO(json.loads(raw.decode('utf-8'))))
+        f. '--dump_candles Y' additionally dumps candles to CSV files on disk, see the hot loop.
+
+    See dump_candles_to_redis() for implementation.
 '''
 param : Dict = {
     'max_position_break_diff_bps' : 3, # max allowable position break threshold in bps, default: 3 bps. If diff between position cache vs exchange exceeds this, strategy_executor will dispatch alert and stop algo. Idea is: Let it run if break is just rounding differences.
@@ -404,6 +429,7 @@ param : Dict = {
             'db' : 0,
             'ttl_ms' : 1000*60*15, # 15 min
             'ob_ttl_ms' : 1000*60*60*24 *365 *5, # 5 years
+            'candles_ttl_ms' : 1000*60*60*24 *365 *5, # 5 years
             'position_summary_ttl_ms' : 1000*30 # 30 sec
         }
     }
@@ -561,7 +587,7 @@ def parse_args():
 
     parser.add_argument("--privacy_first", help="Y (default) or N. If set to True, notional, position size and pnl in $ will be excluded from notifications.", default='Y')
 
-    parser.add_argument("--dump_candles", help="This is for trouble shooting only. Y or N (default).", default='N')
+    parser.add_argument("--dump_candles", help="Dump candles_w_ta to disk if enabled, this is for trouble shooting purposes. strategy_executor by default dump candles to redis on entries and exits regardless. Y or N (default).", default='N')
 
     parser.add_argument("--pass_aiohttp_session", help=" Set to True, if you run on Windows, and error after exchange instantiate but first CCXT calls such as load_markets: aiodns.error.DNSError: (11, 'Could not contact DNS servers'). Y or N (default).", default='N')
 
@@ -798,6 +824,32 @@ def init_redis_client() -> StrictRedis:
         raise ConnectionError(err_msg)
     
     return redis_client
+
+def dump_candles_to_redis(
+    redis_client : StrictRedis,
+    pd_hi_candles_w_ta : Union[pd.DataFrame, None],
+    pd_lo_candles_w_ta : Union[pd.DataFrame, None],
+    ticker : str,
+    exchange_name : str,
+    timestamp_ms : int,
+    entry_or_exit : str,
+    ttl_ms : int
+):
+    ticker_class : str = classify_ticker(ticker)
+    base_ccy : Union[str, None] = base_ccy_from_ticker(ticker) # None for tradfi/unknown tickers
+    key_symbol : str = base_ccy if base_ccy else ticker
+
+    expiry_sec : int = int(ttl_ms/1000)
+
+    for hi_or_lo, pd_candles_w_ta in [ ('hi', pd_hi_candles_w_ta), ('lo', pd_lo_candles_w_ta) ]:
+        candles_key : str = f"candles:{entry_or_exit}:{key_symbol}:{exchange_name}:{timestamp_ms}:{hi_or_lo}"
+        try:
+            data = pd_candles_w_ta.to_json(orient='records')
+            redis_client.set(name=candles_key, value=json.dumps(data).encode('utf-8'), ex=expiry_sec)
+
+            log(f"dumped {entry_or_exit} candles to redis {candles_key} # rows: {pd_candles_w_ta.shape[0]}, {sys.getsizeof(data, -1)} bytes, ex: {expiry_sec} sec. ticker_class: {ticker_class}, base_ccy: {base_ccy}")
+        except Exception as dump_candles_exception:
+            log(f"dump_candles_to_redis: failed. candles_key: {candles_key}, ticker: {ticker}, exchange_name: {exchange_name}, entry_or_exit: {entry_or_exit}. Error: {dump_candles_exception}", log_level=LogLevel.ERROR)
 
 def fetch_economic_events(redis_client, topic) -> List[Dict]:
     restored = redis_client.get(topic)
@@ -1741,6 +1793,8 @@ async def main():
                 hi_candles_invalid_reason, lo_candles_invalid_reason = None, None
                 trailing_candles = []
 
+                pd_hi_candles_w_ta, pd_lo_candles_w_ta = None, None
+
                 keys = [item.decode('utf-8') for item in redis_client.keys()] 
                 if hi_candles_w_ta_topic in keys:
                     message = redis_client.get(hi_candles_w_ta_topic)
@@ -2560,9 +2614,16 @@ async def main():
                                     ob_key = f"orderbooks:entry:{base_ccy}:{exchange_name}:{ob['timestamp']}"
                                 redis_client.set(name=ob_key, value=json.dumps(ob).encode('utf-8'), ex=int(param['mds']['redis']['ob_ttl_ms']/1000))
 
-                                if param['dump_candles']:
-                                    pd_hi_candles_w_ta.to_csv(f"hi_candles_entry_{gateway_id}_{_ticker.replace(':','').replace('/','')}_{loop_counter}_{int(dt_now.timestamp())}.csv")
-                                    pd_lo_candles_w_ta.to_csv(f"lo_candles_entry_{gateway_id}_{_ticker.replace(':','').replace('/','')}_{loop_counter}_{int(dt_now.timestamp())}.csv")
+                                dump_candles_to_redis(
+                                    redis_client = redis_client,
+                                    pd_hi_candles_w_ta = pd_hi_candles_w_ta,
+                                    pd_lo_candles_w_ta = pd_lo_candles_w_ta,
+                                    ticker = _ticker,
+                                    exchange_name = exchange_name,
+                                    timestamp_ms = int(dt_now.timestamp() * 1000),
+                                    entry_or_exit = 'entry',
+                                    ttl_ms = param['mds']['redis']['candles_ttl_ms']
+                                )
                                     
                                 any_entry = True
                 
@@ -2845,6 +2906,17 @@ async def main():
                                 ob_key = f"orderbooks:exit:{base_ccy}:{exchange_name}:{ob['timestamp']}"
                             redis_client.set(name=ob_key, value=json.dumps(ob).encode('utf-8'), ex=int(param['mds']['redis']['ob_ttl_ms']/1000))
 
+                            dump_candles_to_redis(
+                                redis_client = redis_client,
+                                pd_hi_candles_w_ta = pd_hi_candles_w_ta,
+                                pd_lo_candles_w_ta = pd_lo_candles_w_ta,
+                                ticker = _ticker,
+                                exchange_name = exchange_name,
+                                timestamp_ms = int(dt_now.timestamp() * 1000),
+                                entry_or_exit = 'exit',
+                                ttl_ms = param['mds']['redis']['candles_ttl_ms']
+                            )
+
                             any_exit = True
 
                         else:
@@ -2860,10 +2932,6 @@ async def main():
                     log(f"{tabulate(pd_position_cache.loc[:, 'ob_mid':'level_above'], headers='keys', tablefmt='psql')}", log_level=LogLevel.INFO)
                     log(f"{tabulate(pd_position_cache.loc[:, 'unreal_live':'max_unreal_open_bps'], headers='keys', tablefmt='psql')}", log_level=LogLevel.INFO)
                     log(f"{tabulate(pd_position_cache.loc[:, 'running_sl_percent_hard':'loss_trailing'], headers='keys', tablefmt='psql')}", log_level=LogLevel.INFO)
-
-                    if param['dump_candles'] and any_entry:
-                        pd_hi_candles_w_ta.to_csv(f"entry_hi_candles_{loop_counter}_{_ticker.replace(':','').replace('/','')}.csv")
-                        pd_lo_candles_w_ta.to_csv(f"entry_lo_candles_{loop_counter}_{_ticker.replace(':','').replace('/','')}.csv")
 
                 else:
                     print(f"[position update]")
