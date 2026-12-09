@@ -425,7 +425,12 @@ class DivisiblePosition(Order):
                             fees += float(trade['fee']['cost'])
                 else:
                     logger.info(f"fees aggregated from orders")
-                    if execution['fee'] and execution['fee']['cost'] and execution['fee']['currency'].strip().upper()==self.fees_ccy.strip().upper():
+                    if (
+                        'fee' in execution
+                        and execution['fee'] 
+                        and execution['fee']['cost'] 
+                        and execution['fee']['currency'].strip().upper()==self.fees_ccy.strip().upper()
+                    ):
                         fees += float(execution['fee']['cost'])
         return fees
 
