@@ -2098,7 +2098,18 @@ def run_scenario(
     ).to_dict()
     cumulative_return = round(metrics_series['Strategy']['Cumulative Return'] *100, 2)
     sharpe_ratio = float(metrics_series['Strategy']['Sharpe']) if metrics_series['Strategy']['Sharpe']!='-' else None
-    max_drawdown = round(abs(metrics_series['Strategy']['Max Drawdown']) * 100, 2) if metrics_series['Strategy']['Max Drawdown']!='' else 0
+    # NOTE: qs.reports.metrics() can return '' for Max Drawdown instead of a number. Observed on
+    # zero-variance series (constant / all-zero returns) and on monotonic series, and on a real
+    # 302-day sparse trade series where qs.stats.max_drawdown() still returned a valid -0.0793.
+    # Profitability is irrelevant (a winning XAG run was fine). Sharpe is unaffected: it returns a
+    # number, ~1e16 garbage when std == 0, or the '-' sentinel handled on the line above, never ''.
+    # The old `else 0` silently reported these runs as zero-risk; derive DD from the equity curve.
+    _qs_max_drawdown = metrics_series['Strategy']['Max Drawdown']
+    if _qs_max_drawdown != '':
+        max_drawdown = round(abs(_qs_max_drawdown) * 100, 2)
+    else:
+        _equity_curve = pd_flattened_trades['total_equity']
+        max_drawdown = round(abs((_equity_curve / _equity_curve.cummax() - 1).min()) * 100, 2)
     
     annualized_return_percent = round(cumulative_return/duration_days*365, 2)
     mean_leverage_percent = round(pd_flattened_trades['current_position_usdt'].mean()/initial_cash*100, 2)
