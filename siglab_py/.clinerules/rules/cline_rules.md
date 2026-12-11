@@ -17,3 +17,6 @@
 - If you created temporary scripts/tools or other files/resources during course of a task, delete them when you're done with it.
 - Try keep your response, especially in planning concise. Say 10-15 lines. Additional points in table below.
 - Follow existing naming convention. For exaxmple pd_hi_candles: hi refers to "higher timeframe", pd_lo_candles: lo refers to "lower timeframe". 
+- Long conversations: keep adaptive-memory key 'pending_on_user' current. Rewrite it (overwrite, never append) whenever a pending item is completed, dropped, re-scoped or newly discovered, and whenever the user asks for status/pending/"where are we" - read the key first, then refresh it before replying.
+- pending_on_user format: table columns Issue # | Sub-issue # | Item | Details | What I need from you | Pri. Issue # and Item are 1:1 (one number per subject, never two numbers for the same Item); sub-issues are flat, contiguous, and RENUMBERED when rows are dropped; explanation goes in Details, not Item; carry an as-of date, distinguish disk-verified status from user-reported status, and keep a "dropped at the user's request - do not re-list" section.
+- adaptive-memory key 'open_summaries' is MANUAL only - update it on explicit request, never automatically. 
