@@ -748,7 +748,7 @@ async def execute_one_position(
                             
                             start_wait_ts = int(time.time() * 1000)
                             while best_bid < price_cap: # If price already moved down, don't chase short trade
-                                best_bid = await _fetch_order_book(position.ticker, exchange) 
+                                ob_res = await _fetch_order_book(position.ticker, exchange) 
                                 best_bid = ob_res['best_bid']
                                 log(f"#slippage_check best_bid {best_bid} < price_cap {price_cap}, wait some more ...")
                                 if int(time.time() * 1000)-start_wait_ts > position.wait_fill_threshold_ms:
