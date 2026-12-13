@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 # 1. Folder whitelist (opt-in)  -- keep your current list here
 # ---------------------------------------------------------------------------
 ALLOWED_FOLDERS = [
-    r"C:\Users\norma\.cline",
-    r"C:\dev\cline",
+    r"C:\Users\xxx\.cline",
+    r"C:\dev\siglab\siglab_py\.clinerules\hooks",
     r"C:\dev\siglab",
     r"C:\dev\privaterepo",
 ]
