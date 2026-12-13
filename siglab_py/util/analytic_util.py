@@ -309,6 +309,9 @@ def compute_candles_stats(
         validation_max_gaps : int = 10,
         pypy_compat : bool = True
         ):
+    if pd_candles is None or pd_candles.shape[0]==0:
+        raise ValueError("pd_candles None or empty!")
+    
     BUCKETS_m0_100 = bucket_series(
 						values=list([i for i in range(0,100)]), 
 						outlier_threshold_percent=10, 
