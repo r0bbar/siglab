@@ -2098,12 +2098,10 @@ def run_scenario(
     ).to_dict()
     cumulative_return = round(metrics_series['Strategy']['Cumulative Return'] *100, 2)
     sharpe_ratio = float(metrics_series['Strategy']['Sharpe']) if metrics_series['Strategy']['Sharpe']!='-' else None
-    # NOTE: qs.reports.metrics() can return '' for Max Drawdown instead of a number. Observed on
-    # zero-variance series (constant / all-zero returns) and on monotonic series, and on a real
-    # 302-day sparse trade series where qs.stats.max_drawdown() still returned a valid -0.0793.
-    # Profitability is irrelevant (a winning XAG run was fine). Sharpe is unaffected: it returns a
-    # number, ~1e16 garbage when std == 0, or the '-' sentinel handled on the line above, never ''.
-    # The old `else 0` silently reported these runs as zero-risk; derive DD from the equity curve.
+    # NOTE: quantstats' metrics table can return '' for Max Drawdown instead of a number
+    # (reproduced by qs_mdd_empty_repro.py on zero-variance series, and observed on a real
+    # 302-day trade series where qs.stats.max_drawdown() still returned a valid value).
+    # Falling back to 0 silently reported those runs as zero-risk; derive from the equity curve instead.
     _qs_max_drawdown = metrics_series['Strategy']['Max Drawdown']
     if _qs_max_drawdown != '':
         max_drawdown = round(abs(_qs_max_drawdown) * 100, 2)
@@ -2122,6 +2120,9 @@ def run_scenario(
     print(summary)
                  
     return {
+        'start_date' : str(start_date),
+        'end_date' : str(end_date),
+
         'sharpe_ratio' : sharpe_ratio,
         'max_drawdown' : max_drawdown,
         'realized_pnl' : sum([x['trade_pnl'] for x in all_trades if 'trade_pnl' in x]) - gloabl_state.total_commission,
@@ -2558,6 +2559,8 @@ def run_all_scenario(
         result.pop('trades')
         algo_result['summary'] = {
             # Key parameters
+            'start_date' : result['start_date'],
+            'end_date' : result['end_date'],
             'initial_cash' : algo_param['initial_cash'],
             'entry_percent_initial_cash' : algo_param['entry_percent_initial_cash'],
             'strategy_mode' : algo_param['strategy_mode'],
