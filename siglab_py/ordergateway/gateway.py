@@ -636,7 +636,7 @@ async def execute_one_position(
                         log(f"{ticker} position not yet at expected amount. attempt: {i}/{max_retry}, current_amount_base_ccy: {current_amount_base_ccy}, expected_amount_base_ccy: {expected_amount_base_ccy}")
 
                 except Exception as fetch_position_err:
-                    print(f"fetch_position_err: {str(fetch_position_err)}")
+                    log(f"fetch_position_err: {str(fetch_position_err)}")
 
                 if i<max_retry:
                     await asyncio.sleep(sleep_between_retries_sec)
