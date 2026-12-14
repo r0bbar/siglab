@@ -2,7 +2,7 @@
 - DO NOT modify OS level permission, NEVER!
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
-- Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands.
+- Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands. Avoid tools aborts because you forget reading cline hooks to understand which folders you're permissioned to, what commands you're allowed to run ahead of time.
 - Check adaptive-memory before re-fetches as cost saving measures.
 - Ask for approval before trying to parse log files. They are often big files, and we try to conserve tokens.
 - The PreToolUse hook denies a tool call BEFORE it runs, and one denied command cancels the whole run_commands batch (it surfaces to the user as an opaque "abort"). If a tool aborts with no message, assume the hook denied it and re-read the payload for a blocked token instead of retrying the same payload.
@@ -17,6 +17,3 @@
 - If you created temporary scripts/tools or other files/resources during course of a task, delete them when you're done with it.
 - Try keep your response, especially in planning concise. Say 10-15 lines. Additional points in table below.
 - Follow existing naming convention. For exaxmple pd_hi_candles: hi refers to "higher timeframe", pd_lo_candles: lo refers to "lower timeframe". 
-- Long conversations: keep adaptive-memory key 'pending_on_user' current. Rewrite it (overwrite, never append) whenever a pending item is completed, dropped, re-scoped or newly discovered, and whenever the user asks for status/pending/"where are we" - read the key first, then refresh it before replying.
-- pending_on_user format: table columns Issue # | Sub-issue # | Thread | Item | Details | What I need from you | Pri. Thread = conversation scope between user and agent (Strategy name Or the main discussion theme for example), sits AFTER Sub-issue # so the numeric IDs stay the left-hand anchor, and appears on EVERY row even when only one thread is active; Issue # and sub-issue numbering RESTART within each Thread. Issue # and Item are 1:1 (one number per subject, never two numbers for the same Item); sub-issues are flat, contiguous, and RENUMBERED when rows are dropped; explanation goes in Details, not Item; carry an as-of date, distinguish disk-verified status from user-reported status, and keep a "dropped at the user's request - do not re-list" section.
-- adaptive-memory key 'open_summaries' is MANUAL only - update it on explicit request, never automatically. Include 'created', 'updated', 'last' columns in summary table. 'created' is when entry was created. 'updated' is datetime of last update. 'last' was last asked about. Each time you access the table, update these dates field. If any entry older than a month, auto delete it.
