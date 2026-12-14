@@ -612,23 +612,36 @@ async def execute_one_position(
             max_retry : int = 60,
             sleep_between_retries_sec : int = 1
         ) -> Tuple[bool, Optional[Dict[str, Any]]]:
-            i : int = 0
-            current_amount_base_ccy = 0
-            res = None
-            while current_amount_base_ccy!=current_amount_base_ccy or i<max_retry:
-                try:
-                    res = await _fetch_position(exchange=exchange, ticker=ticker, ticker_class=ticker_class, multiplier=multiplier)
+            '''
+            Poll exchange position until it matches expected_amount_base_ccy (i.e. slice was executed), or max_retry attempts exhausted.
 
-                    current_amount_base_ccy = res['amount_base_ccy']
-                    if current_amount_base_ccy==expected_amount_base_ccy:
-                        return (True, res)
-                    
+            Returns (True, last known position snapshot) if matched, else (False, last known position snapshot).
+            Last known position snapshot is None only if every fetch_position attempt failed.
+            '''
+            i : int = 0
+            res : Optional[Dict[str, Any]] = None
+            expected_amount_base_ccy = float(expected_amount_base_ccy)
+            while i<max_retry:
+                i += 1
+                try:
+                    _res = await _fetch_position(exchange=exchange, ticker=ticker, ticker_class=ticker_class, multiplier=multiplier)
+                    if _res:
+                        res = _res
+                        current_amount_base_ccy : float = float(res['amount_base_ccy'] or 0)
+                        # Both sides are floats (contracts * multiplier), so exact equality is not reliable. Use a tight relative tolerance.
+                        tolerance : float = max(abs(expected_amount_base_ccy) * 1e-9, 1e-12)
+                        if abs(current_amount_base_ccy - expected_amount_base_ccy)<=tolerance:
+                            return (True, res)
+
+                        log(f"{ticker} position not yet at expected amount. attempt: {i}/{max_retry}, current_amount_base_ccy: {current_amount_base_ccy}, expected_amount_base_ccy: {expected_amount_base_ccy}")
+
                 except Exception as fetch_position_err:
                     print(f"fetch_position_err: {str(fetch_position_err)}")
-                finally: 
-                    asyncio.sleep(sleep_between_retries_sec)
 
-            return (False, None)
+                if i<max_retry:
+                    await asyncio.sleep(sleep_between_retries_sec)
+
+            return (False, res)
             
         ticker_class : str = classify_ticker(position.ticker)
 
@@ -728,6 +741,7 @@ async def execute_one_position(
                             
                             start_wait_ts = int(time.time() * 1000)
                             while best_ask > price_cap: # If price already moved up, don't chase long trade
+                                await asyncio.sleep(max(0.2, param['loop_freq_ms']/1000))
                                 ob_res = await _fetch_order_book(position.ticker, exchange) 
                                 best_ask = ob_res['best_ask']
                                 log(f"#slippage_check best_ask {best_ask} > price_cap {price_cap}, wait some more ...")
@@ -748,6 +762,7 @@ async def execute_one_position(
                             
                             start_wait_ts = int(time.time() * 1000)
                             while best_bid < price_cap: # If price already moved down, don't chase short trade
+                                await asyncio.sleep(max(0.2, param['loop_freq_ms']/1000))
                                 ob_res = await _fetch_order_book(position.ticker, exchange) 
                                 best_bid = ob_res['best_bid']
                                 log(f"#slippage_check best_bid {best_bid} < price_cap {price_cap}, wait some more ...")
@@ -935,8 +950,8 @@ async def execute_one_position(
                             multiplier=multiplier,
                             expected_amount_base_ccy=target_amount_base_ccy # This is always a positive number, even for shorts.
                             )
-                        amount_base_ccy = res['amount_base_ccy']
-                        updated_position = res['updated_position']
+                        amount_base_ccy = res['amount_base_ccy'] if res else None
+                        updated_position = res['updated_position'] if res else None
                         if not slice_executed:
                             '''
                             This is bad if order not executed successfully.
