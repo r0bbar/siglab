@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 # ---------------------------------------------------------------------------
 ALLOWED_FOLDERS = [
     r"C:\dev\memories",
-    r"C:\dev\memories",
+    r"C:\Users\xxx\.cline",
     r"C:\dev\siglab\siglab_py\.clinerules\hooks",
     r"C:\dev\siglab",
     r"C:\dev\privaterepo",
