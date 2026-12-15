@@ -918,6 +918,11 @@ def compute_candles_stats(
 
     pd_candles['macd_cross_open'] = pd_candles['open'].where(pd_candles['macd_cross'].notna()).ffill() # Open price at MACD cross
 
+    # How many bps did we move since the last MACD cross? From the open of the candle flagged as the cross, to current candle's open.
+    # Anchor is the open at the last cross, whichever came last (bullish or bearish): same lookback span as 'nums_intervals_since_last_cross'.
+    # Positive: moved up since the cross. Negative: moved down since the cross.
+    pd_candles['macd_cross_move_bps'] = (pd_candles['open'] - pd_candles['macd_cross_open']) / pd_candles['macd_cross_open'] * 10000
+
     pd_candles['macd_segment_id'] = (pd_candles['macd_cross'].notna()).cumsum()
 
     def _classify_macd_divergence(pd_candles: pd.DataFrame):

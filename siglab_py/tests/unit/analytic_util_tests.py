@@ -130,7 +130,7 @@ class AnalyticUtilTests(unittest.TestCase):
             'aggressive_up', 'aggressive_up_index', 'aggressive_up_candle_height', 'aggressive_up_candle_high', 'aggressive_up_candle_low', 'aggressive_down', 'aggressive_down_index', 'aggressive_down_candle_height', 'aggressive_down_candle_high', 'aggressive_down_candle_low', 'fvg_low', 'fvg_high', 'fvg_gap', 'fvg_mitigated', 
             'close_delta', 'close_delta_percent', 
             'up', 'down', 'rsi', 'rsi_bucket', 'ema_rsi', 'rsi_max', 'rsi_idmax', 'rsi_min', 'rsi_idmin', 'rsi_trend', 'rsi_trend_from_highs', 'rsi_trend_from_lows', 'rsi_divergence', 'typical_price', 'money_flow', 'money_flow_positive', 'money_flow_negative', 'positive_flow_sum', 'negative_flow_sum', 'money_flow_ratio', 'mfi', 'mfi_bucket', 
-            'macd', 'signal', 'macd_minus_signal', 'macd_cross', 'macd_bullish_cross_last_id', 'macd_bearish_cross_last_id', 'nums_intervals_since_last_cross', 'macd_cross_last', 'macd_cross_open', 'macd_segment_id', 'macd_divergence', 
+            'macd', 'signal', 'macd_minus_signal', 'macd_cross', 'macd_bullish_cross_last_id', 'macd_bearish_cross_last_id', 'nums_intervals_since_last_cross', 'macd_cross_last', 'macd_cross_open', 'macd_cross_move_bps', 'macd_segment_id', 'macd_divergence', 
             'fib_0.618_short_periods', 'fib_0.618_long_periods', 'gap_close_vs_ema', 'gap_close_vs_ema_percent', 'close_above_or_below_ema', 'close_vs_ema_inflection'
         ]
         missing_columns = [ expected for expected in expected_columns if expected not in pd_candles.columns.to_list() ]
