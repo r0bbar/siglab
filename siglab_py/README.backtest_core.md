@@ -17,7 +17,11 @@ Notes:
 	--exchange_name: Exchange name, example binance, polygonio
 	--api_key: For crypto CEX, there's no api_key. However for 3rd party market data provider such as polygonio, you need pass API key
 	--white_list_tickers: ticker to trade
-	--block_entries_on_impacting_ecoevents: Block entries before and after economic prints?
+	--block_entries_on_impacting_ecoevents: Block entries before and after economic prints? Default N.
+	--num_intervals_block_pending_ecoevents: # intervals to block ahead and immediate after economic/macro events/prints. For example FEDs rates decision.
+		Note: if lo intervals is 15m and num_intervals_block_pending_ecoevents==12 (i.e. three hours), backtest_core (also strategy_executor) will block entries:
+			a) 12 intervals (three hours) BEFORE the scheduled event
+			b) 12/3 = 4 intervals (one hour) immediate AFTER the scheduled event
 	--start_date: back test start date, format yyyy-MM-dd
 			If you're sourcing from crypto CEX like binance:
 			For BTC/ETH/SOL majors, history is far back beore 2020.
