@@ -141,7 +141,7 @@ Set to -1 to disable this.
 '''
 adj_sl_on_ecoevents = False
 block_entries_on_impacting_ecoevents = True
-num_intervals_block_pending_ecoevents = 12 # This should relate to your avg holding periods.
+num_intervals_current_ecoevents = 8 # This should relate to your avg holding periods.
 ECOEVENTS_MAPPED_REGIONS = [ 'united_states' ]
 
 mapped_event_codes = [ 
@@ -157,8 +157,6 @@ mapped_event_codes = [
         'gdp_growth_rate_qoq_final', 
         'gdp_growth_rate_yoy'
     ]
-
-num_intervals_current_ecoevents = 8
 
 tp_num_intervals_delay : int = 0
 sl_num_intervals_delay_values : List[float] = [ 4 ]
@@ -272,7 +270,7 @@ recompute_ta = args['recompute_ta']
 white_list_tickers : List[str] = args['white_list_tickers']
 reference_ticker : str = args['reference_ticker']
 block_entries_on_impacting_ecoevents = args['block_entries_on_impacting_ecoevents']
-num_intervals_block_pending_ecoevents = args['num_intervals_block_pending_ecoevents']
+num_intervals_current_ecoevents = args['num_intervals_current_ecoevents']
 enable_sliced_entry = args['enable_sliced_entry']
 asymmetric_tp_bps : int = args['asymmetric_tp_bps']
 some_multiples : float = args['some_multiples']

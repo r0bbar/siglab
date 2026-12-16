@@ -643,7 +643,7 @@ def run_scenario(
 
     min_tp_age_ms = lo_num_intervals * algo_param['tp_num_intervals_delay'] * one_interval_ms if 'tp_num_intervals_delay' in algo_param else 0
     min_sl_age_ms = lo_num_intervals* algo_param['sl_num_intervals_delay'] * one_interval_ms
-    num_intervals_block_pending_ecoevents_ms = lo_num_intervals* algo_param['num_intervals_block_pending_ecoevents'] * one_interval_ms
+    num_intervals_current_ecoevents_ms = lo_num_intervals* algo_param['num_intervals_current_ecoevents'] * one_interval_ms
 
     commission_bps = algo_param['commission_bps']
 
@@ -920,14 +920,14 @@ def run_scenario(
                                 ( 
                                     (
                                         pd_impacting_economic_calendars.calendar_item_timestamp_ms>=lo_timestamp_ms) # Incoming
-                                        & (lo_timestamp_ms>=(pd_impacting_economic_calendars.calendar_item_timestamp_ms - num_intervals_block_pending_ecoevents_ms)
+                                        & (lo_timestamp_ms>=(pd_impacting_economic_calendars.calendar_item_timestamp_ms - num_intervals_current_ecoevents_ms)
                                     ) 
                                 )
                                 |
                                 ( 
                                     (
                                         pd_impacting_economic_calendars.calendar_item_timestamp_ms<lo_timestamp_ms) # Passed
-                                        & (lo_timestamp_ms<=(pd_impacting_economic_calendars.calendar_item_timestamp_ms + num_intervals_block_pending_ecoevents_ms/3)
+                                        & (lo_timestamp_ms<=(pd_impacting_economic_calendars.calendar_item_timestamp_ms + num_intervals_current_ecoevents_ms/3)
                                     ) 
                                 )
                             ]
@@ -2572,7 +2572,6 @@ def run_all_scenario(
             'rsi_lower_threshold' : algo_param['rsi_lower_threshold'],
             'boillenger_std_multiples' : algo_param['boillenger_std_multiples'],
             'ema_short_slope_threshold' : algo_param['ema_short_slope_threshold'] if 'ema_short_slope_threshold' in algo_param else None,
-            'num_intervals_block_pending_ecoevents' : algo_param['num_intervals_block_pending_ecoevents'],
             'num_intervals_current_ecoevents' : algo_param['num_intervals_current_ecoevents'],
             'sl_hard_percent' : algo_param['sl_hard_percent'],
             'sl_percent_trailing' : algo_param['sl_percent_trailing'],
@@ -2669,7 +2668,7 @@ def parseargs():
     parser.add_argument("--lo_stats_computed_over_how_many_candles", help="Sliding window size, in # intervals, for pd_lo_candles. default=None (i.e. Don't override config in strategy file)", default=None)
 
     parser.add_argument("--block_entries_on_impacting_ecoevents", help="Block entries on economic event? Y or N (default)", default=False)
-    parser.add_argument("--num_intervals_block_pending_ecoevents", help="# intervals to block ahead and immediate after economic/macro events/prints. For example FEDs rates decision.", default=0)
+    parser.add_argument("--num_intervals_current_ecoevents", help="# intervals to block ahead and immediate after economic/macro events/prints. For example FEDs rates decision.", default=0)
     
     parser.add_argument("--enable_sliced_entry", help="Block entries on economic event? Y or N (default)", default=False)
     
@@ -2730,7 +2729,7 @@ def parseargs():
     else:
         block_entries_on_impacting_ecoevents = False
 
-    num_intervals_block_pending_ecoevents = int(args.num_intervals_block_pending_ecoevents)
+    num_intervals_current_ecoevents = int(args.num_intervals_current_ecoevents)
 
     if args.enable_sliced_entry:
         if args.enable_sliced_entry=='Y':
@@ -2774,7 +2773,8 @@ def parseargs():
         'lo_stats_computed_over_how_many_candles' : lo_stats_computed_over_how_many_candles,
         
         'block_entries_on_impacting_ecoevents' : block_entries_on_impacting_ecoevents,
-        'num_intervals_block_pending_ecoevents' : num_intervals_block_pending_ecoevents,
+        'num_intervals_current_ecoevents' : num_intervals_current_ecoevents,
+
         'enable_sliced_entry'  : enable_sliced_entry,
 
         'asymmetric_tp_bps' : asymmetric_tp_bps,
@@ -2818,7 +2818,6 @@ def dump_trades_to_disk(
                 order['enable_sliced_entry'] = algo_result['param']['enable_sliced_entry']
                 order['adj_sl_on_ecoevents'] = algo_result['param']['adj_sl_on_ecoevents']
                 order['block_entries_on_impacting_ecoevents'] = algo_result['param']['block_entries_on_impacting_ecoevents']
-                order['num_intervals_block_pending_ecoevents'] = algo_result['param']['num_intervals_block_pending_ecoevents']
                 order['num_intervals_current_ecoevents'] = algo_result['param']['num_intervals_current_ecoevents']
                 order['enable_hi_timeframe_confirm'] = algo_result['param']['enable_hi_timeframe_confirm'] if 'enable_hi_timeframe_confirm' in algo_result['param'] else None
                 order['sl_num_intervals_delay'] = algo_result['param']['sl_num_intervals_delay']
