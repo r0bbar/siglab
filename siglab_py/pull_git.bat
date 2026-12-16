@@ -75,11 +75,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
+git pull
+
 REM --- Return to master (or leave on dev, your choice) ---
 git checkout master
 if errorlevel 1 (
     echo [WARN] Could not switch back to master.
 )
+
+git pull
 
 echo.
 echo [DONE] Both 'dev' and 'master' are up to date.
