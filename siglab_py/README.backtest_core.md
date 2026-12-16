@@ -22,6 +22,22 @@ Notes:
 		Note: if lo intervals is 15m and num_intervals_block_pending_ecoevents==12 (i.e. three hours), backtest_core (also strategy_executor) will block entries:
 			a) 12 intervals (three hours) BEFORE the scheduled event
 			b) 12/3 = 4 intervals (one hour) immediate AFTER the scheduled event
+
+		Also, you'd need to define 'mapped_event_codes' in your strategy file. Example,
+			mapped_event_codes = [ 
+				'core_inflation_rate_mom', 'core_inflation_rate_yoy',
+				'inflation_rate_mom', 'inflation_rate_yoy', 
+				'fed_interest_rate_decision',
+				'fed_chair_speech',
+				'core_pce_price_index_mom',
+				'core_pce_price_index_yoy',
+				'unemployment_rate',
+				'non_farm_payrolls',
+				'gdp_growth_rate_qoq_adv', 
+				'gdp_growth_rate_qoq_final', 
+				'gdp_growth_rate_yoy'
+			]
+			
 	--start_date: back test start date, format yyyy-MM-dd
 			If you're sourcing from crypto CEX like binance:
 			For BTC/ETH/SOL majors, history is far back beore 2020.
