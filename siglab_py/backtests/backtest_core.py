@@ -2659,7 +2659,7 @@ def parseargs():
     year_ago = datetime.now() + timedelta(days=-365)
     year_ago = datetime(year_ago.year, year_ago.month, year_ago.day)
     parser.add_argument("--start_date", help="Format: yyyy-MM-dd, default a year ago.", default=year_ago.strftime("%Y-%m-%d"))
-    parser.add_argument("--num_days", help="Default 365 days.", default=False)
+    parser.add_argument("--num_days", help="Default 365 days.", default=365)
 
     parser.add_argument("--tp_min_percent", help="default 100 bps", default=1.0)
     parser.add_argument("--tp_max_percent", help="default 200 bps", default=2.0)
@@ -2668,7 +2668,9 @@ def parseargs():
     parser.add_argument("--hi_stats_computed_over_how_many_candles", help="Sliding window size, in # intervals, for pd_hi_candles. default=None (i.e. Don't override config in strategy file)", default=None)
     parser.add_argument("--lo_stats_computed_over_how_many_candles", help="Sliding window size, in # intervals, for pd_lo_candles. default=None (i.e. Don't override config in strategy file)", default=None)
 
-    parser.add_argument("--block_entries_on_impacting_ecoevents", help="Block entries on economic event? Y (default) or N", default=True)
+    parser.add_argument("--block_entries_on_impacting_ecoevents", help="Block entries on economic event? Y or N (default)", default=False)
+    parser.add_argument("--num_intervals_block_pending_ecoevents", help="# intervals to block ahead and immediate after economic/macro events/prints. For example FEDs rates decision.", default=0)
+    
     parser.add_argument("--enable_sliced_entry", help="Block entries on economic event? Y or N (default)", default=False)
     
     parser.add_argument("--asymmetric_tp_bps", help="Optional. A positive asymmetric_tp_bps means you are taking deeper TPs. A negative asymmetric_tp_bps means shallower", default=0)
@@ -2712,6 +2714,7 @@ def parseargs():
     start_date = args.start_date
     start_date = datetime(int(start_date.split('-')[0]), int(start_date.split('-')[1]), int(start_date.split('-')[2]))
     num_days = int(args.num_days)
+        
     tp_min_percent = float(args.tp_min_percent)
     tp_max_percent = float(args.tp_max_percent)
     sl_hard_percent = float(args.sl_hard_percent)
@@ -2725,7 +2728,9 @@ def parseargs():
         else:
             block_entries_on_impacting_ecoevents = False
     else:
-        block_entries_on_impacting_ecoevents = True
+        block_entries_on_impacting_ecoevents = False
+
+    num_intervals_block_pending_ecoevents = int(args.num_intervals_block_pending_ecoevents)
 
     if args.enable_sliced_entry:
         if args.enable_sliced_entry=='Y':
@@ -2769,6 +2774,7 @@ def parseargs():
         'lo_stats_computed_over_how_many_candles' : lo_stats_computed_over_how_many_candles,
         
         'block_entries_on_impacting_ecoevents' : block_entries_on_impacting_ecoevents,
+        'num_intervals_block_pending_ecoevents' : num_intervals_block_pending_ecoevents,
         'enable_sliced_entry'  : enable_sliced_entry,
 
         'asymmetric_tp_bps' : asymmetric_tp_bps,
