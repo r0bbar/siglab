@@ -5,7 +5,7 @@ REM ============================================================
 REM  siglab_py - Pull latest changes and update dev + master
 REM ============================================================
 
-set "REPO_DIR=C:\dev\siglab\siglab_py"
+set "REPO_DIR=C:\dev\siglab"
 set "REMOTE=origin"
 
 REM --- Sanity check: repo directory must exist ---
