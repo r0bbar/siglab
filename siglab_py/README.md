@@ -186,7 +186,6 @@ Data sources, all free, no paid vendor:
 + `--full_economic_calendars_topic` — the calendar inside the archive window, as a json list SET under the topic key (refreshed every loop pass, TTL `--redis_ttl_ms`). This is what `strategy_executor` reads with `fetch_economic_events(redis_client, topic)`; filter on `event_code`, `region` and `calendar_item_timestamp_ms`.
 + `--current_economic_calendars_topic` — only the events within +/- `--num_intervals_current_ecoevents` hours around now.
 
-Usage, the full argument list, `launch.json` snippets and a batch file template are at the top of the script. `--dry_run Y --run_once Y` is an offline smoke test: no network, no keys, writes a fixture calendar. Optional `manual_events.txt` (one event per line: `dt,timezone,region,desc,posneg`) lets you add hand-scheduled events to the same feed.
 
 **Other utilities**
 
