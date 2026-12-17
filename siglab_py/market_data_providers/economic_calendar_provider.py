@@ -577,6 +577,8 @@ param : Dict = {
 def parse_args():
     parser = argparse.ArgumentParser() # type: ignore
 
+    parser.add_argument("--instance_name", help="Instance name", default=None)
+
     # --- LLM endpoint (OpenAI compatible) ---
     parser.add_argument("--llm_base_url", help="OpenAI compatible base url, e.g. https://host/compatible-mode/v1. /chat/completions is appended.", default=param['llm']['base_url'])
     parser.add_argument("--llm_apikey", help="LLM apikey. Decrypted with AWS KMS when --encrypt_decrypt_with_aws_kms Y.", default=None)
@@ -643,6 +645,8 @@ def parse_args():
     parser.add_argument("--notification_alert_url", help="Notification webhook url (Discord or Slack) for ERROR", default=None)
 
     args = parser.parse_args()
+
+    param['instance_name'] = args.instance_name.strip().lower() if args.instance_name else ""
 
     param['llm']['base_url'] = args.llm_base_url
     param['llm']['apikey'] = args.llm_apikey
@@ -1968,7 +1972,7 @@ def notify_economic_prints(patched_rows : List[Dict[str, Any]]) -> None:
 
         # Mapped (blocking) events go out at CRITICAL, the rest at INFO - same split as the legacy OKX websocket feed.
         notification_log_level : LogLevel = LogLevel.CRITICAL if event_code else LogLevel.INFO
-        economic_calendar_message_title : str = f"#econprint {param['current_filename']} {region} {event_code if event_code else event} {pos_neg}".strip()
+        economic_calendar_message_title : str = f"#econprint {param['current_filename']} {param['instance_name']} {region} {event_code if event_code else event} {pos_neg}".strip()
         economic_calendar_data : Dict[str, Any] = {
             'region' : region,
             'category' : json_safe(row.get('category')),
@@ -2226,7 +2230,7 @@ async def main() -> None:
         except Exception as loop_err:
             err_msg = f'loop error {loop_err} {str(sys.exc_info()[0])} {str(sys.exc_info()[1])} {traceback.format_exc()}'
             logger.error(err_msg)
-            dispatch_notification(title=f"{param['current_filename']} error.", message=err_msg, footer=param['notification']['footer'], params=notification_params, log_level=LogLevel.ERROR, logger=logger)
+            dispatch_notification(title=f"{param['current_filename']} {param['instance_name']} error.", message=err_msg, footer=param['notification']['footer'], params=notification_params, log_level=LogLevel.ERROR, logger=logger)
             await asyncio.sleep(int(param['idle_scan_interval_sec']))
 
         finally:
