@@ -3,6 +3,7 @@
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
 - Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands. Avoid tools aborts because you forget reading cline hooks to understand which folders you're permissioned to, what commands you're allowed to run ahead of time.
+- Before any run_commands call: read the literal ALLOWED_FOLDERS values from .clinerules/hooks/PreToolUse.py with read_files (a `-Pattern 'ALLOWED_'` grep shows the name line, never the entries), then for each path-like token in the payload name the whitelisted root it sits under — the parent of an allowed folder (e.g. C:\dev\sigstrats) is never allowed — and drop or deepen any token that has no root before calling, since one deny cancels the batch.
 - Check adaptive-memory before re-fetches as cost saving measures.
 - Ask for approval before trying to parse log files. They are often big files, and we try to conserve tokens.
 - The PreToolUse hook denies a tool call BEFORE it runs, and one denied command cancels the whole run_commands batch (it surfaces to the user as an opaque "abort"). If a tool aborts with no message, assume the hook denied it and re-read the payload for a blocked token instead of retrying the same payload.
