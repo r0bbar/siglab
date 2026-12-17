@@ -65,18 +65,18 @@ Notes:
 
 3. Terminal output
 
-    C:\dev\sigstrats\backtests>python macd_crosses_targets_from_level_15m_tc.py --exchange_name binance --white_list_tickers ETH/USDT:USDT --reference_ticker ETH/USDT:USDT --force_reload N --recompute_ta N --block_entries_on_impacting_ecoevents N --start_date 2026-01-01 --num_days 328 --some_multiples 5 --tp_min_percent 2.00 --tp_max_percent 5.00 --sl_hard_percent 2.00 --verbosity 1000
+    C:\dev\siglab\siglab_py\backtests>python macd_crosses_targets_from_level_15m_tc.py --exchange_name binance --white_list_tickers ETH/USDT:USDT --reference_ticker ETH/USDT:USDT --force_reload N --recompute_ta N --block_entries_on_impacting_ecoevents N --start_date 2026-01-01 --num_days 328 --some_multiples 5 --tp_min_percent 2.00 --tp_max_percent 5.00 --sl_hard_percent 2.00 --verbosity 1000
 	2026-11-30 13:30:37,293 #algo_params: 1
-	2026-11-30 13:30:37,325 reference_ticker: ETH/USDT:USDT, target_candle_file_name_fast: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_fast_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, reference_candles_file: ---
+	2026-11-30 13:30:37,325 reference_ticker: ETH/USDT:USDT, target_candle_file_name_fast: C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_fast_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_file_name_slow: C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_slow_candles_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, reference_candles_file: ---
 	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
 	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
 	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
 	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
-	2026-11-30 13:30:37,378 Reference candles w/TA ETH/USDT:USDT loaded from target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_ta_file_name_slow: C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv
+	2026-11-30 13:30:37,378 Reference candles w/TA ETH/USDT:USDT loaded from target_candle_ta_file_name_slow: C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv, target_candle_ta_file_name_slow: C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_slow_candles_ta_2026-01-01-00-00-00_2026-11-25-00-40-00_1d.csv
 	C:\Users\norma\AppData\Roaming\Python\Python312\site-packages\siglab_py\util\market_data_util.py:588: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
 	  num_rows_with_expected_gap = pd_candles[~pd_candles.timestamp_ms_gap.isna()][pd_candles.timestamp_ms_gap==timestamp_ms_gap_median].shape[0]
-	2026-11-30 13:30:39,456 pd_hi_candles with TA ETH/USDT:USDT (7890, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_1h.csv
-	2026-11-30 13:30:40,678 pd_lo_candles with TA ETH/USDT:USDT (31494, 177) loaded from C:\dev\sigstrats\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_15m.csv
+	2026-11-30 13:30:39,456 pd_hi_candles with TA ETH/USDT:USDT (7890, 177) loaded from C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_1h.csv
+	2026-11-30 13:30:40,678 pd_lo_candles with TA ETH/USDT:USDT (31494, 177) loaded from C:\dev\siglab\siglab_py\backtests\cache\ETHUSDT_USDT_candles_ta_2025-12-31-23-40-00_2026-11-25-00-00-00_15m.csv
 	2026-11-30 13:30:40,678 Start run_scenario
 	2026-11-30 13:30:40,678 start_date: 2026-01-01 00:00:00 to end_date: 2026-11-25 00:00:00
 	...
