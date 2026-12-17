@@ -3,6 +3,8 @@ The repo include all the infrastructure code necessary to backtest a trading str
 
 + fetching candles and order books
 
++ fetching the [**economic calendar**](https://github.com/r0bbar/siglab/blob/master/siglab_py/market_data_providers/economic_calendar_provider.py) (macro releases: print time, actual -vs- consensus, direction of surprise)
+
 + indicators calculation
 
 + [**back test**](https://docs.google.com/document/d/1H75O-OhPzHAzVPeFSm7DDjXEaqzvVZFnAcYM48-QZNo) engine
@@ -174,6 +176,24 @@ A simple command line utility to fetch candles from crypto exchanges and dump it
 
 [**futu_candles_ta_to_csv.py**](https://github.com/r0bbar/siglab/blob/master/siglab_py/market_data_providers/futu_candles_ta_to_csv.py), [Futubull version of the same](https://www.futunn.com/). You need Futubull brokerage account for this to work.
 
+[**economic_calendar_provider.py**](https://github.com/r0bbar/siglab/blob/master/siglab_py/market_data_providers/economic_calendar_provider.py): an economic calendar feed for macro releases (NFP, CPI, PCE, central bank decisions, PMIs...). It writes a normalized calendar csv and publishes the same rows to redis, so a strategy (or **strategy_executor**) can block entries around a print, or trade the surprise.
+
+For every event the feed keeps: print time (UTC-naive `datetime` plus epoch `calendar_item_timestamp_ms` / `calendar_item_timestamp_sec`), `actual`, `forecast` (consensus), `previous`, `importance`, currency, unit, a canonical `event_code` (e.g. `non_farm_payrolls`, `core_inflation_rate_yoy`) and `pos_neg` — the expected direction of the surprise ('bullish' / 'bearish' / 'neutral'), derived from actual -vs- forecast -vs- previous and the event's 'smaller is better' / 'bigger is better' nature (CPI: smaller is better, GDP: bigger is better). The `event_code` table and the `event_posneg_map` are what you extend to teach the feed about a new release.
+
+Data sources, all free, no paid vendor:
+
++ **TradingView** economic calendar endpoint — primary source: exact print time, actual, forecast, previous, importance. Keyless.
++ **FRED** (St. Louis Fed, free api key) — guard rail, not a source of times: release dates only (no time of day, no consensus), used to assert that no release date was silently missed. Optionally plants a placeholder row for a real gap.
++ an **OpenAI compatible LLM endpoint** — optional, off by default: only asked for a window when the primary source returns nothing (`--llm_fallback Y`), or explicitly selected as the source (`--calendar_source llm`). This is the only part that costs tokens.
+
+Polling regime: a full refresh once a day (archive window, default 90 days back / 31 days ahead), plus a fast poll every `--poll_interval_sec` (10s default) from the scheduled print time of a pending event until its `actual` is released, then back to idle until the next pending print. When an `actual` lands the feed dispatches an `#econprint` notification (via `siglab_py.util.notification_util.dispatch_notification`; one webhook url per log level: `--notification_info_url`, `--notification_critical_url`, `--notification_alert_url`).
+
+Redis (a local redis on localhost:6379 is required; the feed keeps running, logs only, when redis is unreachable):
+
++ `--full_economic_calendars_topic` — the calendar inside the archive window, as a json list SET under the topic key (refreshed every loop pass, TTL `--redis_ttl_ms`). This is what `strategy_executor` reads with `fetch_economic_events(redis_client, topic)`; filter on `event_code`, `region` and `calendar_item_timestamp_ms`.
++ `--current_economic_calendars_topic` — only the events within +/- `--num_intervals_current_ecoevents` hours around now.
+
+Usage, the full argument list, `launch.json` snippets and a batch file template are at the top of the script. `--dry_run Y --run_once Y` is an offline smoke test: no network, no keys, writes a fixture calendar. Optional `manual_events.txt` (one event per line: `dt,timezone,region,desc,posneg`) lets you add hand-scheduled events to the same feed.
 
 **Other utilities**
 
