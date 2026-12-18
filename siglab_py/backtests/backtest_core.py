@@ -2104,10 +2104,10 @@ def run_scenario(
     # Falling back to 0 silently reported those runs as zero-risk; derive from the equity curve instead.
     _qs_max_drawdown = metrics_series['Strategy']['Max Drawdown']
     if _qs_max_drawdown != '':
-        max_drawdown = round(abs(_qs_max_drawdown) * 100, 2)
+        max_drawdown = round(abs(_qs_max_drawdown) * 100, 4)
     else:
         _equity_curve = pd_flattened_trades['total_equity']
-        max_drawdown = round(abs((_equity_curve / _equity_curve.cummax() - 1).min()) * 100, 2)
+        max_drawdown = round(abs((_equity_curve / _equity_curve.cummax() - 1).min()) * 100, 4)
     
     annualized_return_percent = round(cumulative_return/duration_days*365, 2)
     mean_leverage_percent = round(pd_flattened_trades['current_position_usdt'].mean()/initial_cash*100, 2)
