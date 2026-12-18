@@ -34,7 +34,7 @@ ALLOWED_FOLDERS = [
 # ---------------------------------------------------------------------------
 ALLOWED_GIT_REPOS = [
     "https://github.com/r0bbar/siglab.git",
-    "https://github.com/some_private_guy/some_private_repo.git",
+    "https://github.com/r0bbar/some_private_repo.git",
 ]
 GIT_REMOTE_VERBS = ["clone", "fetch", "pull", "remote", "push", "submodule", "ls-remote"]
 
@@ -69,6 +69,11 @@ ALLOWED_TOOLS = [
     "pdf-reader__pdf_read_all",
     "pdf-reader__pdf_read_pages"
 ]
+
+PATH_TOOLS = {"read_files", "editor", "apply_patch", "write_to_file",
+              "run_commands", "execute_command",
+              "pdf-reader__pdf_info", "pdf-reader__pdf_read_all", "pdf-reader__pdf_read_pages"}
+              
 ALLOWED_TOOL_PREFIXES = ["adaptive-memory__", "composio_"]
 
 # ---------------------------------------------------------------------------
@@ -348,9 +353,11 @@ def main() -> None:
         emit("deny", "Blocked tool: '%s' is not in the allowed whitelist." % tool)
 
     # --- Collect commands + paths -------------------------------------------
+    # --- Collect commands + paths (only for tools that actually take paths) --
     commands: list = []
     paths: list = []
-    walk(params if isinstance(params, (dict, list)) else {}, commands, paths)
+    if str(tool).lower() in PATH_TOOLS:
+        walk(params if isinstance(params, (dict, list)) else {}, commands, paths)
 
     cmd = " ".join(commands)
 
