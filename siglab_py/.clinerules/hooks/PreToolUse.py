@@ -257,7 +257,6 @@ def _norm_json(v):
             return v
     return v
 
-
 def looks_like_path(s: str) -> bool:
     if len(s) < 2:
         return False
@@ -273,12 +272,18 @@ def looks_like_path(s: str) -> bool:
         return True
     return "\\" in s or "/" in s   # relative path (was a whitelist-bypass hole)
 
+def looks_like_path_token(tok: str) -> bool:
+    if looks_like_path(tok):
+        return True
+    if _URL_RE.match(tok) or _DATE_RE.match(tok) or _META_RE.search(tok):
+        return False
+    return "\\" in tok or "/" in tok
 
 def walk(obj, commands: list, paths: list) -> None:
     """Recursively collect command strings and path-like strings."""
     if isinstance(obj, str):
         s = obj.strip()
-        if looks_like_path(s):
+        if looks_like_path_token(s):
             paths.append(s)
         return
     if isinstance(obj, list):
@@ -295,7 +300,7 @@ def walk(obj, commands: list, paths: list) -> None:
                         commands.append(c)
                         for tok in c.split():
                             tok = tok.strip("\"'").rstrip(";,)&|")
-                            if looks_like_path(tok):
+                            if looks_like_path_token(tok):
                                 paths.append(tok)
             else:
                 walk(nv, commands, paths)
