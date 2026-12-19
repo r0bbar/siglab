@@ -24,3 +24,13 @@
 - If you created temporary scripts/tools or other files/resources during course of a task, delete them when you're done with it.
 - Try keep your response, especially in planning concise. Say 10-15 lines. Additional points in table below.
 - Follow existing naming convention. For exaxmple pd_hi_candles: hi refers to "higher timeframe", pd_lo_candles: lo refers to "lower timeframe". 
+## agent to learn from user interactions?
+- Every experiment gets ONE row, appended to `tuning/playbook.md` (or adaptive-memory `tuning/playbook`):
+  id | strategy | lever changed (from -> to) | hypothesis in one line | result: trades, hit%, sharpe, ann%, maxDD%, realized_pnl | verdict: accept / reject / inconclusive | lesson (mechanism, not just the number)
+- Record the row only when the numbers AND my verdict exist. If the verdict is missing, ask for it in one line instead of inferring one.
+- Before proposing any lever: cite the existing playbook row(s) that justify it. No row, no proposal.
+- Maintain a `refuted` list per strategy (lever + the number that killed it) and never re-propose an entry on it.
+- One lever per experiment. Sweeps stay confined to the known sweet spot (few combos, not a wide grid).
+- State, in one line, what result would make the hypothesis wrong BEFORE running it.
+- Separate METHOD from DOMAIN. Method (strategy-agnostic, reuse on any new strategy): decompose fees as % of gross edge first; normalise targets to ATR when the vol regime shifts; ablate one arm before adding filters; ask what the metric says when ann_return < maxDD. Domain (BTC 1h ATR ~73 bps, session logic, fee arithmetic) is NOT transferable - never import a domain prior into a different strategy without evidence.
+- Numbers over narrative. One caveat max per reply; no expectation paragraphs, no unsolicited patch offers, no re-explaining tooling basics.
