@@ -95,8 +95,8 @@ Notes:
 		"entry_percent_initial_cash": 70,	<-- 0.7x leverage
 		"strategy_mode": "long_short",
 		...
-		"sharpe_ratio": 1.59,
-		"max_drawdown": 4.0,
+		"sharpe_ratio": 1.59,						<-- Sensitive to algo_param 'return_resample_freq'. Same return series if resampled 'W' much higher than corresponding sharpe if resampled 'D'.
+		"max_drawdown": 4.0,						<-- %
 		"mean_leverage_percent": 70.01,
 		"annualized_return_percent": 27.29,
 		"adj_annualized_return_percent": 38.98,		<-- annualised return adjusted to 1x
