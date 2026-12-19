@@ -109,6 +109,7 @@ class AnalyticUtilTests(unittest.TestCase):
             'pct_chg_on_close', 
             'apac_session_open', 'apac_session_close', 'emea_session_open', 'emea_session_close', 'amer_session_open', 'amer_session_close', 
             'apac_session_high', 'emea_session_high', 'amer_session_high', 'apac_session_low', 'emea_session_low', 'amer_session_low',
+            'apac_continuation_bps', 'emea_continuation_bps', 'amer_continuation_bps',
             'close_bucket', 
             'candle_height', 'candle_body_height', 'candle_height_bps', 'candle_body_height_bps', 'ema_candle_body_height_bps', 'ema_candle_body_height_bps_std', 
             'is_green', 'pct_change_close', 

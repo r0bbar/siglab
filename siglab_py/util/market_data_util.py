@@ -801,6 +801,72 @@ def fetch_ohlcv_one_candle(
     
     return one_candle
     
+'''
+Session open/close for APAC, EMEA, AMER. Must run AFTER timestamp_to_datetime_cols, which produces the
+{reg}_trading_hr flags it reads.
+    {reg}_session_open  : open of the most recent session start (step, carries into the next session only once
+                          that session opens)
+    {reg}_session_close : the completed session's close, populated from the session's LAST bar onward (frozen
+                          until that region's next session opens); NaN while the session is still open
+'''
+def append_session_open_close_cols(
+        pd_candles : pd.DataFrame
+    ) -> pd.DataFrame:
+    # Mark trading sessions open/close
+    for reg in ['apac', 'emea', 'amer']:
+        th = f'{reg}_trading_hr'
+        pd_candles[th] = pd_candles[th].fillna(False).astype(bool) # tradfi data such column can null all null, need ensure it's casted into boolean column
+        start_mask = pd_candles[th] & ~pd_candles[th].shift(1).fillna(False)
+        end_mask = pd_candles[th] & ~pd_candles[th].shift(-1).fillna(False)
+        starts = pd_candles.loc[start_mask, ['timestamp_ms', 'open']].reset_index(drop=True)
+        ends = pd_candles.loc[end_mask, ['timestamp_ms', 'close']].reset_index(drop=True)
+        n = min(len(starts), len(ends))
+        sessions = starts.iloc[:n].assign(end_ts=ends['timestamp_ms'].values[:n], close=ends['close'].values[:n])
+        if len(starts) > n:
+            sessions = pd.concat([sessions, starts.iloc[n:].assign(end_ts=np.nan, close=np.nan)], ignore_index=True)
+        pd_candles = pd_candles.sort_values('timestamp_ms').reset_index(drop=True)
+        tmp = pd.merge_asof(pd_candles[['timestamp_ms']].reset_index(drop=True), sessions.rename(columns={'timestamp_ms': 'start_ts'}), left_on='timestamp_ms', right_on='start_ts', direction='backward')
+        pd_candles[f'{reg}_session_open'] = tmp['open'].values
+        pd_candles[f'{reg}_session_close'] = np.where((tmp['end_ts'].notna()) & (tmp['end_ts'] <= pd_candles['timestamp_ms'].values), tmp['close'], np.nan)
+
+    return pd_candles
+
+'''
+Session continuation, look-back on the chain AMER -> APAC -> EMEA -> AMER (Americans move markets first, so
+AMER's move propagates to APAC, APAC's to EMEA, EMEA's back to AMER).
+
+At a session's CLOSE (reported on the session's last bar, frozen afterwards until that region's next session
+opens; blank while the session is still open):
+    <reg>_continuation_bps = own session move in bps * sign(move of the prior session in the chain)
+    where own session move in bps = (session_close - session_open) / session_open * 10000
+
+    > 0 : Trend Continuation (TC) - the session moved the same direction as the prior session
+    < 0 : Mean ReVersion (MV)     - the session faded the prior session
+    |v| : how many bps the session itself moved
+    flat prior session (0 bps) has no direction: sign 0 -> continuation is 0
+    NaN until the prior session in the chain has closed (no look-back data yet)
+
+Requires append_session_open_close_cols to have run. The prior link is read at the session's CLOSE with a
+forward-fill, i.e. the most recently CLOSED prior session at that moment, and the value is then held (frozen)
+until that region's next session opens. Snapshot-at-close matters: if the prior session closes during the gap
+(e.g. DST shifts AMER's last bar from 21:00 to 20:00 UTC) the sign must NOT flip before the region reopens.
+Causality note: anchor on the close, not the open - EMEA opens 08:00 UTC (winter) while APAC closes 09:00, so
+a start-anchored reference would pair EMEA with the previous day's APAC.
+'''
+def append_session_continuation_cols(
+        pd_candles : pd.DataFrame
+    ) -> pd.DataFrame:
+    for reg, prior_reg in (('apac', 'amer'), ('emea', 'apac'), ('amer', 'emea')):
+        own_move_bps = (pd_candles[f'{reg}_session_close'] - pd_candles[f'{reg}_session_open']) / pd_candles[f'{reg}_session_open'] * 10000
+        prior_move_bps = (pd_candles[f'{prior_reg}_session_close'] - pd_candles[f'{prior_reg}_session_open']) / pd_candles[f'{prior_reg}_session_open'] * 10000
+        continuation_at_close = own_move_bps * np.sign(prior_move_bps.ffill())
+        # snapshot on the session's LAST bar (first bar where the completed session move is known), then hold it
+        # (ffill) until that region's next session opens; blank while the session is still open
+        is_close_bar = own_move_bps.notna() & own_move_bps.shift(1).isna()
+        pd_candles[f'{reg}_continuation_bps'] = continuation_at_close.where(is_close_bar).ffill().where(own_move_bps.notna())
+
+    return pd_candles
+
 def fetch_candles(
     start_ts, # in sec
     end_ts, # in sec
@@ -897,22 +963,9 @@ def fetch_candles(
                                                                                 ]
                 pd_candles.loc[mask_invalid_candles, "volume"] = 0.0
 
-            # Mark trading sessions open/close
-            for reg in ['apac', 'emea', 'amer']:
-                th = f'{reg}_trading_hr'
-                pd_candles[th] = pd_candles[th].fillna(False).astype(bool) # tradfi data such column can null all null, need ensure it's casted into boolean column
-                start_mask = pd_candles[th] & ~pd_candles[th].shift(1).fillna(False)
-                end_mask = pd_candles[th] & ~pd_candles[th].shift(-1).fillna(False)
-                starts = pd_candles.loc[start_mask, ['timestamp_ms', 'open']].reset_index(drop=True)
-                ends = pd_candles.loc[end_mask, ['timestamp_ms', 'close']].reset_index(drop=True)
-                n = min(len(starts), len(ends))
-                sessions = starts.iloc[:n].assign(end_ts=ends['timestamp_ms'].values[:n], close=ends['close'].values[:n])
-                if len(starts) > n:
-                    sessions = pd.concat([sessions, starts.iloc[n:].assign(end_ts=np.nan, close=np.nan)], ignore_index=True)
-                pd_candles = pd_candles.sort_values('timestamp_ms').reset_index(drop=True)
-                tmp = pd.merge_asof(pd_candles[['timestamp_ms']].reset_index(drop=True), sessions.rename(columns={'timestamp_ms': 'start_ts'}), left_on='timestamp_ms', right_on='start_ts', direction='backward')
-                pd_candles[f'{reg}_session_open'] = tmp['open'].values
-                pd_candles[f'{reg}_session_close'] = np.where((tmp['end_ts'].notna()) & (tmp['end_ts'] <= pd_candles['timestamp_ms'].values), tmp['close'], np.nan)
+            # Mark trading sessions open/close, then session continuation (look-back on AMER -> APAC -> EMEA -> AMER)
+            pd_candles = append_session_open_close_cols(pd_candles)
+            pd_candles = append_session_continuation_cols(pd_candles)
 
             exchange_candles[symbol] = pd_candles
 

@@ -81,7 +81,9 @@ class MarketDataUtilTests(unittest.TestCase):
                 'exchange', 'symbol', 'timestamp_ms', 'open', 'high', 'low', 'close', 'volume', 
                 'datetime_utc', 'datetime', 'year', 'month', 'day', 'hour', 'minute', 'week_of_month', 
                 'apac_trading_hr', 'emea_trading_hr', 'amer_trading_hr',
-                'apac_session_high', 'emea_session_high', 'amer_session_high', 'apac_session_low', 'emea_session_low', 'amer_session_low'
+                'apac_session_high', 'emea_session_high', 'amer_session_high', 'apac_session_low', 'emea_session_low', 'amer_session_low',
+                'apac_session_open', 'apac_session_close', 'emea_session_open', 'emea_session_close', 'amer_session_open', 'amer_session_close',
+                'apac_continuation_bps', 'emea_continuation_bps', 'amer_continuation_bps'
                 }
             assert set(pd_candles.columns) >= expected_columns, "Missing expected columns."
             assert pd_candles['timestamp_ms'].notna().all(), "timestamp_ms column contains NaN values."
@@ -107,6 +109,37 @@ class MarketDataUtilTests(unittest.TestCase):
                     completed_extreme = pd_candles[col].where(trading_hr_flag).groupby(session_id).transform(agg_fn)
                     level_diff = (level[outside_session] - completed_extreme.ffill()[outside_session]).abs()
                     assert (level_diff.dropna()<=1e-9).all(), f"{reg}_session_{col} is not the completed session extreme after the close."
+
+            '''_*_continuation_bps: look-back on the chain AMER -> APAC -> EMEA -> AMER (see unit test
+            test_session_continuation_bps for the spec). For each region:
+                1) blank while the region's session is still open (its close is not known yet)
+                2) |value| == the session's own move in bps = (session_close - session_open) / session_open * 10000
+                3) sign = sign(own move) * sign(most recently CLOSED prior session in the chain) at the close bar
+                   (+ Trend Continuation, - Mean ReVersion / fade)
+                4) snapshot taken at the close bar, held until that region's next session opens: a prior session
+                   that closes later in the gap (DST moves AMER's last bar 21:00 -> 20:00 UTC) must not flip it
+                5) frozen after the close, until that region's next session opens
+            '''
+            for reg, prior_reg in (('apac', 'amer'), ('emea', 'apac'), ('amer', 'emea')):
+                trading_hr_flag = pd_candles[f'{reg}_trading_hr'].astype(bool)
+                session_id = (trading_hr_flag != trading_hr_flag.shift(fill_value=False)).cumsum().where(trading_hr_flag)
+                session_start = trading_hr_flag & ~trading_hr_flag.shift(1, fill_value=False)
+                session_last = trading_hr_flag & ~trading_hr_flag.shift(-1, fill_value=False)
+                outside_session = ~trading_hr_flag
+                continuation = pd_candles[f'{reg}_continuation_bps']
+                own_move_bps = (pd_candles[f'{reg}_session_close'] - pd_candles[f'{reg}_session_open']) / pd_candles[f'{reg}_session_open'] * 10000
+                prior_move_bps = (pd_candles[f'{prior_reg}_session_close'] - pd_candles[f'{prior_reg}_session_open']) / pd_candles[f'{prior_reg}_session_open'] * 10000
+                assert continuation.notna().any(), f"{reg}_continuation_bps is all NaN."
+                assert continuation[session_start].isna().all(), f"{reg}_continuation_bps is not blank at a session open."
+                assert continuation[trading_hr_flag & ~session_last].isna().all(), f"{reg}_continuation_bps is populated while the session is still open."
+                assert ((continuation.abs() - own_move_bps.abs()).abs().dropna()<=1e-9).all(), f"{reg}_continuation_bps magnitude is not the session's own move in bps."
+                sign_diff = (np.sign(continuation[session_last]) - (np.sign(own_move_bps) * np.sign(prior_move_bps.ffill()))[session_last]).dropna()
+                assert (sign_diff.abs()<=1e-9).all(), f"{reg}_continuation_bps does not follow the prior session in the chain at the session close."
+                continuation_at_close = continuation.where(session_last).ffill()
+                held_diff = (continuation - continuation_at_close).where(continuation.notna()).abs()
+                assert (held_diff.dropna()<=1e-9).all(), f"{reg}_continuation_bps is not the value snapshot at the session close (held until the next session opens)."
+                num_distinct_per_flat_stretch = continuation[outside_session].groupby(session_id.ffill()[outside_session]).nunique(dropna=True)
+                assert (num_distinct_per_flat_stretch<=1).all(), f"{reg}_continuation_bps kept changing after the session closed (not frozen)."
 
     def test_fetch_candles_ccxt_with_ticker_change_map(self):
         ticker_change_map : List[Dict[str, Union[str, int]]] = [

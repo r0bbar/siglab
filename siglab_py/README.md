@@ -79,6 +79,8 @@ Traders need look beyond best_spread_bps (i.e. spread between best bid and best 
 
 [market_data_util](https://github.com/r0bbar/siglab/blob/master/siglab_py/util/market_data_util.py) **fetch_candles** contains implementation to grab candles from exchanges/market data providers. **fetch_candles** uses a sliding window technique fetching say 100 candles each batch from start to end. This is because all exchanges restrict how many candles you can get in a single fetch. It optionally support back dated ticker changes, for example XAUT/USDT:USDT to XAU/USDT:USDT from OKX on 15 Jan 2026. User need supply 'ticker_change_map'. **Example on Usage?** [market_data_util_tests.py](https://github.com/r0bbar/siglab/blob/master/siglab_py/tests/integration/market_data_util_tests.py)
 
+**Session columns** returned by **fetch_candles**: `{apac,emea,amer}_trading_hr` flags the trading regions active on that bar, `*_session_high` / `*_session_low` are per-session running extremes (step function: blank on a session's 1st bar, frozen after its close), `*_session_open` / `*_session_close` are the session open and, from the session's last bar onward, the completed session close (frozen until that region's next session opens). `apac_continuation_bps` / `emea_continuation_bps` / `amer_continuation_bps` are a look-back on the chain AMER -> APAC -> EMEA -> AMER (Americans move markets first, then APAC, then EMEA): at a session's close, `<reg>_continuation_bps` = that session's own move in bps (`(session_close - session_open) / session_open * 10000`), signed `+` when the session continued the prior session's direction (Trend Continuation) and `-` when it faded it (Mean ReVersion / fade); `0` if the prior session was flat, blank while the session is still open, frozen after its close.
+
 For **crypto**, candles and live order books are free. You just need setup API keys. For tradfi RWAs, **siglab_py** integrated with [polygon.io](polygon.io). Many exchanges listed popular RWAs (QQQ, SPCX, SNDK, AMZN, TSLA, XAU, XAG... list goes on) by 2026. The caveat is: History is shallow (well, it only goes back to 2026). By integrating with [polygon.io](polygon.io), you have years of candles for back tests that would otherwise be unavailable. Look for **PolygonMarketDataProvider** under [**market_data_util**](https://github.com/r0bbar/siglab/blob/master/siglab_py/util/market_data_util.py)
 
 ```
@@ -130,6 +132,7 @@ expected_columns = [
             'pct_chg_on_close', 
             'apac_session_open', 'apac_session_close', 'emea_session_open', 'emea_session_close', 'amer_session_open', 'amer_session_close', 
             'apac_session_high', 'emea_session_high', 'amer_session_high', 'apac_session_low', 'emea_session_low', 'amer_session_low',
+            'apac_continuation_bps', 'emea_continuation_bps', 'amer_continuation_bps',
             'close_bucket', 'candle_height', 'candle_body_height', 'candle_height_bps', 'candle_body_height_bps', 'ema_candle_body_height_bps', 'ema_candle_body_height_bps_std',
             'is_green', 'pct_change_close', 
             'sma_short_periods', 'sma_long_periods', 'ema_short_periods', 'ema_long_periods', 'ema_close', 'distance_from_ema_bps', 'ema_distance_from_ema_bps', 'distance_from_ema_trend', 'distance_from_ema_bps_bucket', 

@@ -148,6 +148,124 @@ class MarketDataUtilTests(unittest.TestCase):
                 level_diff = (level[outside_session] - completed_extreme.ffill()[outside_session]).abs()
                 assert (level_diff.dropna()<=1e-9).all(), f"{reg}_session_{col} is not the completed session extreme after the close"
 
+    def test_session_continuation_bps(self):
+        '''
+        apac/emea/amer_continuation_bps: look-back on the chain AMER -> APAC -> EMEA -> AMER.
+            * magnitude : how many bps the session itself moved = (session_close - session_open) / session_open * 10000
+            * sign      : + (Trend Continuation) if the session moved the SAME way as the prior link in the chain,
+                          - (Mean ReVersion / fade) if it moved the opposite way
+            * reported on the session's LAST bar and frozen after the close, blank while the session is still open
+            * a flat prior session (0 bps) has no direction -> continuation is 0
+        '''
+        BASE_UTC : datetime = datetime(2026, 11, 17, 0, 0, tzinfo=timezone.utc)
+        NUM_BARS : int = 4 * 24   # 4 days of 1h bars. Winter session hours (UTC): APAC 21..9, EMEA 8..16, AMER 14..21
+
+        def _ts(day_offset : int, hour : int) -> int:
+            return int((BASE_UTC + timedelta(days=day_offset, hours=hour)).timestamp() * 1000)
+
+        # per-bar return chosen so each session has its own steady direction:
+        #   APAC (21..9)  : hours 21..7 up (+0.001), hours 8, 9 down (-0.001) => up session  (~ +90 bps)
+        #   EMEA (8..16)  : hours 8..13 down (-0.001), hours 14..16 up (+0.001) => down session (~ -30 bps)
+        #   AMER (14..21) : hours 14..21 up (+0.001) => up session (~ +80 bps)
+        def _bar_return(utc_hour : int) -> float:
+            return -0.001 if 8 <= utc_hour <= 13 else 0.001
+
+        rows = []
+        price : float = 100.0
+        for i in range(NUM_BARS):
+            bar_open : float = price
+            price = price * (1 + _bar_return((BASE_UTC + timedelta(hours=i)).hour))
+            rows.append({
+                'exchange' : 'test',
+                'symbol' : 'TEST/USDT',
+                'timestamp_ms' : int((BASE_UTC + timedelta(hours=i)).timestamp() * 1000),
+                'open' : bar_open,
+                'high' : max(bar_open, price),
+                'low' : min(bar_open, price),
+                'close' : price,
+                'volume' : 1.0
+            })
+        pd_candles = pd.DataFrame(rows)
+
+        timestamp_to_datetime_cols(pd_candles=pd_candles, validation_max_gaps=None)
+        pd_candles = append_session_open_close_cols(pd_candles=pd_candles)
+        pd_candles = append_session_continuation_cols(pd_candles=pd_candles)
+
+        def _bar(timestamp_ms : int) -> pd.Series:
+            row = pd_candles[pd_candles['timestamp_ms']==timestamp_ms]
+            assert row.shape[0]==1, f"expected exactly 1 candle at {timestamp_ms}, got {row.shape[0]}"
+            return row.iloc[0]
+
+        def _session_move_bps(session_open_ts : int, session_last_ts : int) -> float:
+            return float((_bar(session_last_ts)['close'] - _bar(session_open_ts)['open']) / _bar(session_open_ts)['open'] * 10000)
+
+        def _continuation(reg : str, timestamp_ms : int) -> float:
+            return float(_bar(timestamp_ms)[f'{reg}_continuation_bps'])
+
+        amer_day0_move = _session_move_bps(_ts(0,14), _ts(0,21))   # 2026-11-17 14:00 -> 21:00
+        apac_day1_move = _session_move_bps(_ts(0,21), _ts(1,9))    # 2026-11-17 21:00 -> 2026-11-18 09:00
+        emea_day1_move = _session_move_bps(_ts(1,8), _ts(1,16))    # 2026-11-18 08:00 -> 16:00
+        amer_day1_move = _session_move_bps(_ts(1,14), _ts(1,21))   # 2026-11-18 14:00 -> 21:00
+        assert amer_day0_move > 0 and apac_day1_move > 0 and emea_day1_move < 0 and amer_day1_move > 0
+
+        # APAC continued AMER (both up) -> TC, + own move (positive)
+        assert abs(_continuation('apac', _ts(1,9)) - apac_day1_move) < 1e-9
+        assert _continuation('apac', _ts(1,9)) > 0
+        # EMEA faded APAC (APAC up, EMEA down) -> MV, - own move (own move is negative, prior sign is +)
+        assert abs(_continuation('emea', _ts(1,16)) - emea_day1_move) < 1e-9
+        assert _continuation('emea', _ts(1,16)) < 0
+        # AMER faded EMEA (EMEA down, AMER up) -> MV, - own move (positive own move flipped to negative)
+        assert abs(_continuation('amer', _ts(1,21)) + amer_day1_move) < 1e-9
+        assert _continuation('amer', _ts(1,21)) < 0
+
+        # blank at the session's own open and while the session is still running (the session close is not known yet)
+        for reg, session_open_ts, mid_session_ts in (
+            ('apac', _ts(1,21), _ts(2,3)),
+            ('emea', _ts(1,8), _ts(1,12)),
+            ('amer', _ts(1,14), _ts(1,18)),
+        ):
+            assert pd.isna(_continuation(reg, session_open_ts)), f"{reg}_continuation_bps is populated at the session open"
+            assert pd.isna(_continuation(reg, mid_session_ts)), f"{reg}_continuation_bps is populated before the session closed"
+
+        # frozen after the close, until that region's next session opens
+        for hour in [10, 12, 15, 18, 20]:
+            assert _continuation('apac', _ts(1,hour)) == _continuation('apac', _ts(1,9)), f"apac_continuation_bps not frozen at 2026-11-18 {hour}:00"
+        for hour in [17, 20, 23]:
+            assert _continuation('emea', _ts(1,hour)) == _continuation('emea', _ts(1,16)), f"emea_continuation_bps not frozen at 2026-11-18 {hour}:00"
+        assert _continuation('emea', _ts(2,3)) == _continuation('emea', _ts(1,16)), "emea_continuation_bps not frozen overnight"
+        for hour in [22, 23]:
+            assert _continuation('amer', _ts(1,hour)) == _continuation('amer', _ts(1,21)), f"amer_continuation_bps not frozen at 2026-11-18 {hour}:00"
+        assert _continuation('amer', _ts(2,3)) == _continuation('amer', _ts(1,21)), "amer_continuation_bps not frozen overnight"
+
+        # first APAC session in the data has no closed AMER session to reference yet -> blank
+        assert pd.isna(_continuation('apac', _ts(0,21))), "apac_continuation_bps is populated before AMER closed"
+
+        # a flat prior session (0 bps) has no direction: continuation is 0, not a sign flip on noise
+        pd_flat = pd.DataFrame({
+            'apac_session_open' : [100.0, 100.0], 'apac_session_close' : [np.nan, 101.0],
+            'emea_session_open' : [100.0, 100.0], 'emea_session_close' : [np.nan, np.nan],
+            'amer_session_open' : [100.0, 100.0], 'amer_session_close' : [100.0, 100.0],
+        })
+        append_session_continuation_cols(pd_candles=pd_flat)
+        assert pd.isna(pd_flat['apac_continuation_bps'].iloc[0])
+        assert pd_flat['apac_continuation_bps'].iloc[1] == 0.0
+
+        # snapshot at the session's close: a prior session that closes LATER in the gap must not flip the held value.
+        # Real case: DST moves AMER's last bar from 21:00 to 20:00 UTC while APAC closed at 09:00.
+        pd_snapshot = pd.DataFrame({
+            'apac_session_open' : [100.0, 100.0, 100.0, 100.0],
+            'apac_session_close' : [101.0, 101.0, 101.0, np.nan],   # APAC closes on row 0, next APAC session opens on row 3
+            'emea_session_open' : [100.0]*4, 'emea_session_close' : [np.nan]*4,
+            'amer_session_open' : [100.0]*4,
+            'amer_session_close' : [98.0, 102.0, 102.0, 102.0],     # AMER was DOWN (-200 bps) at APAC close, closes UP (+200 bps) at row 1
+        })
+        append_session_continuation_cols(pd_candles=pd_snapshot)
+        apac_continuation = pd_snapshot['apac_continuation_bps']
+        assert abs(apac_continuation.iloc[0] + 100.0) < 1e-9, "APAC +100 bps against a down AMER (-200 bps) must be -100 bps (fade)"
+        assert apac_continuation.iloc[1] == apac_continuation.iloc[0], "held value flipped when AMER closed up during the gap"
+        assert apac_continuation.iloc[2] == apac_continuation.iloc[0], "held value changed inside the gap"
+        assert pd.isna(apac_continuation.iloc[3]), "value is not blank at the next APAC session open"
+
     def test_ticker_change_map_util(self):
         '''
         Example OKX managers decide to give work to customers https://www.okx.com/help/okx-will-rename-xautusdt-perpetual-to-xauusdt-perpetual
