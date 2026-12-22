@@ -28,7 +28,7 @@ from ccxt.base.exchange import Exchange
 from siglab_py.util.retry_util import retry
 from siglab_py.util.simple_str import classify_ticker, base_ccy_from_ticker
 from siglab_py.exchanges.any_exchange import AnyExchange
-from siglab_py.util.market_data_util import instantiate_exchange, fetch_candles, get_old_ticker, get_ticker_map, candle_size_to_interval_sec
+from siglab_py.util.market_data_util import instantiate_exchange, fetch_candles, get_old_ticker, get_ticker_map, candle_size_to_interval_sec, append_session_open_close_cols, append_session_continuation_cols
 
 '''
 To start from command prompt:
@@ -363,6 +363,8 @@ def process_universe(
                                     .sort_values('timestamp_ms')
                                     .reset_index(drop=True)
                                 )
+                                cached_candles = append_session_open_close_cols(cached_candles)
+                                cached_candles = append_session_continuation_cols(cached_candles)
 
                             end_fetch_ts = time.time()
                             log(f"fetch_elapsed_sec: {int(end_fetch_ts-start_fetch_ts)}")
