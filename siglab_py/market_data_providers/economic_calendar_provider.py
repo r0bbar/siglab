@@ -71,6 +71,11 @@ python economic_calendar_provider.py --calendar_source tradingview --regions uni
        one message per print (deduped across the archive/current files), skipped on --dry_run Y.
        CRITICAL when event_code is mapped (the blocking set), INFO otherwise. Loop errors go out at ERROR.
        Webhook urls are consumed by siglab_py.util.notification_util.dispatch_notification.
+   event-pickup notifications:
+       every event normalize_tradingview_events picks up is dispatched (normalize_tradingview_events
+       -> notify_tradingview_events). Title is the legacy OKX summary line "{region} {event_code} {pos_neg}",
+       body is the normalized 'row' Dict. Deduped per event key, skipped on --dry_run Y.
+
 
    Redis publishing:
        --full_economic_calendars_topic economic_calendars_full_ai       -> the archive set (US + CN), refreshed every loop pass
@@ -1281,10 +1286,6 @@ def resolve_event_code(region : str, *event_names : Any) -> Optional[str]:
     return None
 
 def normalize_tradingview_events(raw_events : List[Dict[str, Any]], min_importance : Optional[int] = None) -> pd.DataFrame:
-    '''
-    TradingView payload -> CALENDAR_COLUMNS. importance is 1/0/-1 upstream (high/medium/low) and
-    is re-mapped to the OKX 1..3 scale; 'comment' is dropped (it is most of the payload).
-    '''
     min_important : int = int(param['tv']['min_importance'] if min_importance is None else min_importance)
     rows : List[Dict[str, Any]] = []
     key_to_position : Dict[Tuple[str, str, int], int] = {}
@@ -1362,6 +1363,8 @@ def normalize_tradingview_events(raw_events : List[Dict[str, Any]], min_importan
 
     pd_calendars = pd.DataFrame(rows, columns=CALENDAR_COLUMNS)
     logger.info(f"TradingView: kept {pd_calendars.shape[0]} rows (importance >= {min_important}), skipped {skipped_importance} lower importance items")
+    notify_tradingview_events(rows)
+
     return pd_calendars
 
 def fetch_calendar_tradingview(dt_start : datetime, dt_end : datetime, regions : List[str]) -> pd.DataFrame:
@@ -1996,6 +1999,44 @@ def notify_economic_prints(patched_rows : List[Dict[str, Any]]) -> None:
             title=economic_calendar_message_title,
             message=economic_calendar_data,
             footer=param['notification']['footer'],
+            params=notification_params,
+            log_level=notification_log_level,
+            logger=logger
+        )
+
+
+def notify_tradingview_events(rows : List[Dict[str, Any]]) -> None:
+    if param['dry_run'] or not rows:
+        return
+
+    notification_params : Dict[str, Any] = param['notification']
+    notified : Dict[str, int] = state.setdefault('notified', {})
+    now_sec : int = to_local_timestamp_sec(local_now())
+    for old_key in [key for key, ts in notified.items() if now_sec - int(ts) > 24*60*60]:
+        notified.pop(old_key, None)
+
+    for row in rows:
+        ts_sec : int = int(json_safe(row.get('calendar_item_timestamp_sec')) or 0)
+        row_key : str = f"tvevent|{row.get('region')}|{row.get('event')}|{ts_sec}"
+        if row_key in notified:
+            continue
+        notified[row_key] = now_sec
+
+        region : str = str(json_safe(row.get('region')) or '')
+        event : str = str(json_safe(row.get('event')) or '')
+        event_code : str = str(json_safe(row.get('event_code')) or '')
+        pos_neg : str = str(json_safe(row.get('pos_neg')) or '')
+
+        # Mapped (blocking) events go out at CRITICAL, the rest at INFO - same split as #econprint.
+        notification_log_level : LogLevel = LogLevel.CRITICAL if event_code else LogLevel.INFO
+        economic_calendar_message_title : str = f"{region} {event_code if event_code else event} {pos_neg}".strip()
+        economic_calendar_data : Dict[str, Any] = {key : json_safe(value) for key, value in row.items()}
+
+        logger.info(f"Dispatched notification {economic_calendar_message_title} {economic_calendar_data}")
+        dispatch_notification(
+            title=economic_calendar_message_title,
+            message=economic_calendar_data,
+            footer=notification_params['footer'],
             params=notification_params,
             log_level=notification_log_level,
             logger=logger
