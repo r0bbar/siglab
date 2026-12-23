@@ -68,13 +68,14 @@ python economic_calendar_provider.py --calendar_source tradingview --regions uni
 
    #econprint notifications:
        dispatched the moment an 'actual' lands in the fast poll (apply_actuals -> notify_economic_prints),
-       one message per print (deduped across the archive/current files), skipped on --dry_run Y.
+       one message per print (deduped across the archive/current files), skipped on --dry_run Y or --enable_notifications N.
        CRITICAL when event_code is mapped (the blocking set), INFO otherwise. Loop errors go out at ERROR.
-       Webhook urls are consumed by siglab_py.util.notification_util.dispatch_notification.
+       Webhook urls are consumed by siglab_py.util.notification_util.dispatch_notification. --instance_name tags the title.
    event-pickup notifications:
-       every event normalize_tradingview_events picks up is dispatched (normalize_tradingview_events
-       -> notify_tradingview_events). Title is the legacy OKX summary line "{region} {event_code} {pos_neg}",
-       body is the normalized 'row' Dict. Deduped per event key, skipped on --dry_run Y.
+       with --enable_notifications Y, every event normalize_tradingview_events picks up is dispatched
+       (normalize_tradingview_events -> notify_tradingview_events). Title is the legacy OKX summary line
+       "{instance_name} {region} {event_code} {pos_neg}", body is the normalized 'row' Dict. Deduped per event key,
+       skipped on --dry_run Y or --enable_notifications N (the default).
 
 
    Redis publishing:
@@ -133,6 +134,7 @@ python economic_calendar_provider.py --calendar_source tradingview --regions uni
         --notification_info_url https://discord.com/api/webhooks/xxx ^
         --notification_critical_url https://discord.com/api/webhooks/xxx ^
         --notification_alert_url https://discord.com/api/webhooks/xxx ^
+        --enable_notifications Y ^
         %CRED_ARGS% %*
 
     rem keep the window open when startup fails (bad args / missing PYTHONPATH / missing module)
@@ -498,6 +500,7 @@ FRED_RELEASE_NAME_PATTERNS : Dict[str, str] = {
 param : Dict = {
     'manul_event_file_name' : 'manual_events.txt',
     'current_filename' : current_filename,
+    'enable_notifications' : False, # master switch for #econprint + event-pickup notifications - see --enable_notifications
 
     'notification' : {
         'footer' : None,
@@ -648,10 +651,12 @@ def parse_args():
     parser.add_argument("--notification_info_url", help="Notification webhook url (Discord or Slack) for INFO", default=None)
     parser.add_argument("--notification_critical_url", help="Notification webhook url (Discord or Slack) for CRITICAL", default=None)
     parser.add_argument("--notification_alert_url", help="Notification webhook url (Discord or Slack) for ERROR", default=None)
+    parser.add_argument("--enable_notifications", help="Y: dispatch notifications (#econprint when an actual lands, event pickup for each calendar row). Default: N", default='N')
 
     args = parser.parse_args()
 
     param['instance_name'] = args.instance_name.strip().lower() if args.instance_name else ""
+    param['enable_notifications'] = (str(args.enable_notifications).upper() == 'Y')
 
     param['llm']['base_url'] = args.llm_base_url
     param['llm']['apikey'] = args.llm_apikey
@@ -1952,7 +1957,7 @@ def notify_economic_prints(patched_rows : List[Dict[str, Any]]) -> None:
     Skipped on --dry_run Y (the offline fixture must never ping Slack) and deduped per event key, so the
     'archive' + 'current' double patch in poll_pending_events sends one message per print.
     '''
-    if param['dry_run'] or not patched_rows:
+    if param['dry_run'] or not param['enable_notifications'] or not patched_rows:
         return
 
     notification_params : Dict[str, Any] = param['notification']
@@ -1975,7 +1980,7 @@ def notify_economic_prints(patched_rows : List[Dict[str, Any]]) -> None:
 
         # Mapped (blocking) events go out at CRITICAL, the rest at INFO - same split as the legacy OKX websocket feed.
         notification_log_level : LogLevel = LogLevel.CRITICAL if event_code else LogLevel.INFO
-        economic_calendar_message_title : str = f"#econprint {param['current_filename']} {param['instance_name']} {region} {event_code if event_code else event} {pos_neg}".strip()
+        economic_calendar_message_title : str = " ".join(f"#econprint {param['current_filename']} {param['instance_name']} {region} {event_code if event_code else event} {pos_neg}".split())
         economic_calendar_data : Dict[str, Any] = {
             'region' : region,
             'category' : json_safe(row.get('category')),
@@ -2006,7 +2011,7 @@ def notify_economic_prints(patched_rows : List[Dict[str, Any]]) -> None:
 
 
 def notify_tradingview_events(rows : List[Dict[str, Any]]) -> None:
-    if param['dry_run'] or not rows:
+    if param['dry_run'] or not param['enable_notifications'] or not rows:
         return
 
     notification_params : Dict[str, Any] = param['notification']
@@ -2029,7 +2034,7 @@ def notify_tradingview_events(rows : List[Dict[str, Any]]) -> None:
 
         # Mapped (blocking) events go out at CRITICAL, the rest at INFO - same split as #econprint.
         notification_log_level : LogLevel = LogLevel.CRITICAL if event_code else LogLevel.INFO
-        economic_calendar_message_title : str = f"{region} {event_code if event_code else event} {pos_neg}".strip()
+        economic_calendar_message_title : str = " ".join(f"{param['instance_name']} {region} {event_code if event_code else event} {pos_neg}".split())
         economic_calendar_data : Dict[str, Any] = {key : json_safe(value) for key, value in row.items()}
 
         logger.info(f"Dispatched notification {economic_calendar_message_title} {economic_calendar_data}")
