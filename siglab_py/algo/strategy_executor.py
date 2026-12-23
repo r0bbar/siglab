@@ -1184,6 +1184,9 @@ async def main():
         command_trigger_update : bool = False
         command_block : bool = False # CAUTION: Don't re-initialize every loop!
 
+        impacting_economic_calendars = None
+        s_impacting_economic_calendars = None
+
         connectivity_errors = []
         generic_errors = {}
 
@@ -1230,8 +1233,9 @@ async def main():
                     in_window = parsed_trading_window['in_window']
                     if not parsed_trading_window['in_window']:
                         block_entries = True
-                        block_entry_reason = f"Outside trading window"
-                        log(f"Block entries: {block_entry_reason}")
+                        if not s_impacting_economic_calendars:
+                            block_entry_reason = f"Outside trading window"
+                            log(f"Block entries: {block_entry_reason}")
 
                     log(f"trading_window start({param['rolldate_tz']}): {param['trading_window_start']}, end: {param['trading_window_end']}, in_window: {parsed_trading_window['in_window']}")
                 else:
@@ -1250,15 +1254,13 @@ async def main():
                     print(f"permissible_local_hours ({param['rolldate_tz']}): {permissible_local_hours}")
                     if utc_now.hour not in permissible_utc_hours:
                         block_entries = True
-                        block_entry_reason = f"Outside permissible trading hours ({param['rolldate_tz']}): {permissible_local_hours}"
-                        log(f"Block entries: {block_entry_reason}")
+                        if not s_impacting_economic_calendars:
+                            block_entry_reason = f"Outside permissible trading hours ({param['rolldate_tz']}): {permissible_local_hours}"
+                            log(f"Block entries: {block_entry_reason}")
 
                 if (loop_counter%10==0):
                     if full_economic_calendars_topic:
                         full_economic_calendars = fetch_economic_events(redis_client, full_economic_calendars_topic)
-
-                        impacting_economic_calendars = None
-                        s_impacting_economic_calendars = None
                         if full_economic_calendars:
                             impacting_economic_calendars = [ x for x in full_economic_calendars 
                                                                 if x['event_code'] in param['mapped_event_codes']  
@@ -1275,6 +1277,9 @@ async def main():
                                                                     )
                                                                 ]
                                 s_impacting_economic_calendars = " ".join([ x['event_code'] if x['event_code']!='manual_event' else x['event'] for x in impacting_economic_calendars ])
+                            else:
+                                impacting_economic_calendars = None
+                                s_impacting_economic_calendars = None
 
                         log(f"full_economic_calendars #rows: {len(full_economic_calendars) if full_economic_calendars else 0}")
                         log(f"impacting_economic_calendars #rows: {len(impacting_economic_calendars) if impacting_economic_calendars else 0} {s_impacting_economic_calendars}.")
