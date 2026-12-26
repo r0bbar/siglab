@@ -21,7 +21,7 @@ from redis import StrictRedis
 
 from siglab_py.util.aws_util import AwsKmsUtil
 from siglab_py.util.notification_util import dispatch_notification
-from siglab_py.util.economic_util import (
+from siglab_py.util.economic_events_util import (
     EVENT_POSNEG_MAP,
     classify_ecovents_metric,
     parse_metric_number
@@ -334,7 +334,7 @@ CALENDAR_COLUMNS : List[str] = [
 MERGE_FILL_COLUMNS : List[str] = ['category', 'importance', 'ccy', 'unit', 'refDate', 'actual', 'forecast', 'previous']
 
 # EVENT_POSNEG_MAP / classify_ecovents_metric / parse_metric_number: see
-# siglab_py.util.economic_util (imported at the top of this module).
+# siglab_py.util.economic_events_util (imported at the top of this module).
 
 # LLM region output -> the 'region' column convention the OKX feed used.
 REGION_MAP : Dict[str, str] = {
@@ -388,7 +388,7 @@ EVENT_NAME_REGEX_MAP : Dict[str, str] = {
 r'''
 pos_neg is a QUADRANT, not a constant of event_code: it depends on the event_code AND on whether
 the print SURPRISED (actual != forecast). The map, the lambdas and the US-labour 3-axis quadrant
-now live in siglab_py.util.economic_util (single source of truth for the live feed AND the
+now live in siglab_py.util.economic_events_util (single source of truth for the live feed AND the
 backtests). This module imports the three names it calls: EVENT_POSNEG_MAP,
 classify_ecovents_metric, parse_metric_number.
 '''
