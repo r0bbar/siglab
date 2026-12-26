@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-import enum
 import hashlib
 import json
 import logging
@@ -22,6 +21,11 @@ from redis import StrictRedis
 
 from siglab_py.util.aws_util import AwsKmsUtil
 from siglab_py.util.notification_util import dispatch_notification
+from siglab_py.util.economic_util import (
+    EVENT_POSNEG_MAP,
+    classify_ecovents_metric,
+    parse_metric_number
+)
 
 # pandas 2.x deprecation noise when concatenating frames that hold all-NA columns (manual_events rows).
 warnings.filterwarnings('ignore', category=FutureWarning, message='The behavior of DataFrame concatenation')
@@ -331,7 +335,8 @@ CALENDAR_COLUMNS : List[str] = [
 # Columns a fresh LLM answer may legitimately complete/overwrite on an existing row.
 MERGE_FILL_COLUMNS : List[str] = ['category', 'importance', 'ccy', 'unit', 'refDate', 'actual', 'forecast', 'previous']
 
-EconomicCalendarEventPosNeg : enum = enum.Enum('PosNeg', 'UNDEFINED SMALLER_BETTER BIGGER_BETTER')
+# EVENT_POSNEG_MAP / classify_ecovents_metric / parse_metric_number: see
+# siglab_py.util.economic_util (imported at the top of this module).
 
 # LLM region output -> the 'region' column convention the OKX feed used.
 REGION_MAP : Dict[str, str] = {
@@ -382,29 +387,13 @@ EVENT_NAME_REGEX_MAP : Dict[str, str] = {
     r"Fed(?:s)? Chair ([\w\s]+?) Speech" : 'fed_chair_speech'
 }
 
-# Which direction of surprise is 'good' for risk. Same table as the OKX feed.
-EVENT_POSNEG_MAP : Dict[str, Any] = {
-    'core_inflation_rate_mom' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'core_inflation_rate_yoy' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'inflation_rate_mom' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'inflation_rate_yoy' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'fed_interest_rate_decision' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'core_pce_price_index_mom' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'core_pce_price_index_yoy' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'unemployment_rate' : EconomicCalendarEventPosNeg.BIGGER_BETTER, # more people out of job better as FEDs in position to ease.
-    'non_farm_payrolls' : EconomicCalendarEventPosNeg.SMALLER_BETTER, # more people out of job better as FEDs in position to ease.
-    'jolts_job_openings' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-
-    'ism_manufacturing_pmi' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'ism_services_pmi' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-
-    'gdp_growth_rate_qoq_final' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'gdp_growth_rate_qoq' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'gdp_growth_rate_yoy' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'gdp_growth_rate_qoq_adv' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'gdp_growth_rate_qoq_est' : EconomicCalendarEventPosNeg.BIGGER_BETTER
-}
-
+r'''
+pos_neg is a QUADRANT, not a constant of event_code: it depends on the event_code AND on whether
+the print SURPRISED (actual != forecast). The map, the lambdas and the US-labour 3-axis quadrant
+now live in siglab_py.util.economic_util (single source of truth for the live feed AND the
+backtests). This module imports the three names it calls: EVENT_POSNEG_MAP,
+classify_ecovents_metric, parse_metric_number.
+'''
 '''
 TradingView economic calendar (https://www.tradingview.com/economic-calendar/) - the free,
 keyless source that backs the public widget. Its title strings are (nearly) identical to the
@@ -441,25 +430,6 @@ TV_REGION_SPECIFIC_EVENT_CODES : Dict[str, Dict[str, str]] = {
         'fed press conference' : ''
     }
 }
-
-# pos_neg direction for the new codes (same SMALLER_BETTER / BIGGER_BETTER semantics).
-EVENT_POSNEG_MAP.update({
-    'producer_price_index_mom' : EconomicCalendarEventPosNeg.SMALLER_BETTER,
-    'building_permits_prel' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'retail_sales_mom' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'retail_sales_yoy' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'personal_spending_mom' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'personal_income_mom' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'durable_goods_orders_mom' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'housing_starts' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'existing_home_sales' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'michigan_consumer_sentiment_prel' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'balance_of_trade' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'exports_yoy' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'industrial_production_yoy' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'nbs_manufacturing_pmi' : EconomicCalendarEventPosNeg.BIGGER_BETTER,
-    'ratingdog_manufacturing_pmi' : EconomicCalendarEventPosNeg.BIGGER_BETTER
-})
 
 TV_BASE_URL : str = 'https://economic-calendar.tradingview.com/events'
 TV_COUNTRY_BY_REGION : Dict[str, str] = {'united_states' : 'US', 'china' : 'CN'}
@@ -775,29 +745,6 @@ def parse_event_datetime(value : Any) -> Optional[datetime]:
             continue
     return None
 
-def parse_metric_number(value : Any) -> Optional[float]:
-    '''
-    '0.3%' -> 0.3, '303K' -> 303000, '8.756M' -> 8756000, '-1,234' -> -1234.0.
-    Returns None for '', 'N/A', 'TBA', 'pending', ... i.e. "not released yet".
-    '''
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return None if pd.isna(value) else float(value)
-    s : str = str(value).strip()
-    if not s or s.lower() in ('n/a', 'na', 'nan', 'none', 'null', '-', '--', 'tba', 'tbd', 'pending', 'not released'):
-        return None
-    s = s.replace(',', '').replace('%', '').replace('−', '-').replace('+', '').strip()
-    multiplier : float = 1.0
-    suffix_match = re.match(r'^([-+]?[0-9]*\.?[0-9]+)\s*([kKmMbBtT])$', s)
-    if suffix_match:
-        s = suffix_match.group(1)
-        multiplier = {'k' : 1e3, 'm' : 1e6, 'b' : 1e9, 't' : 1e12}[suffix_match.group(2).lower()]
-    try:
-        return float(s) * multiplier
-    except ValueError:
-        return None
-
 def stable_calendar_id(region : str, event : str, calendar_item_timestamp_sec : int) -> int:
     '''
     The LLM has no OKX style numeric calendarId, so derive a stable one from the event identity.
@@ -805,81 +752,6 @@ def stable_calendar_id(region : str, event : str, calendar_item_timestamp_sec : 
     '''
     digest = hashlib.sha1(f"{region}|{event}|{calendar_item_timestamp_sec}".encode('utf-8')).hexdigest()
     return int(digest[:12], 16)
-
-def classify_ecovents_metric(
-                                actual : Any,
-                                previous : Any,
-                                forecast : Any,
-                                event_code : Optional[str],
-                                event_posneg_map : Dict[str, Any]
-    ) -> str:
-    '''
-    Deviations, both intentional:
-      - None / NaN inputs short circuit to '' (the OKX version would classify a NaN
-        'actual' as 'bearish' for a mapped event_code).
-      - a 0 value short circuits to ''. Same outcome the OKX version had, because
-        `if actual and forecast and previous` is falsy for 0.
-    '''
-    actual = parse_metric_number(actual)
-    previous = parse_metric_number(previous)
-    forecast = parse_metric_number(forecast)
-
-    if not actual or not forecast or not previous or not event_code or event_code not in event_posneg_map:
-        return ""
-
-    event_pos_neg = event_posneg_map[event_code]
-    if event_pos_neg == EconomicCalendarEventPosNeg.SMALLER_BETTER: # Example Core CPI
-        if actual<previous:
-            if actual<forecast:
-                return 'bullish'
-            elif actual==forecast:
-                return 'bullish'
-            else:
-                # actual>forecast
-                return 'bearish'
-        elif actual==previous:
-            if actual<forecast:
-                return 'bullish'
-            elif actual==forecast:
-                return 'neutral'
-            else:
-                # actual>forecast
-                return 'bearish'
-        else:
-            if actual<forecast:
-                return 'neutral' # neutral or bearish? Debatable
-            elif actual==forecast:
-                return 'bearish'
-            else:
-                # actual>forecast
-                return 'bearish'
-    elif event_pos_neg == EconomicCalendarEventPosNeg.BIGGER_BETTER: # Example GDP
-        if actual>previous:
-            if actual>forecast:
-                return 'bullish'
-            elif actual==forecast:
-                return 'bullish'
-            else:
-                # actual<forecast
-                return 'bearish'
-        elif actual==previous:
-            if actual>forecast:
-                return 'bullish'
-            elif actual==forecast:
-                return 'neutral'
-            else:
-                # actual<forecast
-                return 'bearish'
-        else:
-            if actual>forecast:
-                return 'neutral' # neutral or bearish? Debatable
-            elif actual==forecast:
-                return 'bearish'
-            else:
-                # actual<forecast
-                return 'bearish'
-
-    return ""
 
 def map_event_code(
         event_name : Any,
