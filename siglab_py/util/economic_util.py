@@ -33,6 +33,8 @@ map value is a lambda (actual, previous, forecast, risk_regime = None, inflation
 '''
 import re
 import enum
+import bisect
+import math
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -492,4 +494,201 @@ def last_inflation_prints(
                 out[str(code)] = parsed
                 break
     return out
+
+
+'''
+"whip" here is ONE-SIDED on purpose: the maximum ADVERSE excursion against the side the print tells you
+to take (the side of pos_neg), NOT max(up, dn) of the bar range.
+
+    mid            = open of the lo (15m) bar that holds the scheduled print time
+    direction      = econ_print_pos_neg(event_code, actual, forecast, previous,
+                                        risk_regime, inflation_last) -> +1 / -1 / 0
+                     risk_regime   = 24 x 1h EMA of the hourly close at the hour BEFORE the print
+                     inflation_last= last released core CPI YoY / core PCE YoY before the print
+                     in-line prints (pos_neg 'neutral') have no calendar direction: inline_direction
+                     = 'ema' takes the same 24x1h EMA side, 'skip' drops them.
+    whip_<h>_bps   = max adverse excursion against direction over the print bar + (h bars - 1):
+                     long  -> (mid - min(low)) / mid
+                     short -> (max(high) - mid) / mid
+    whip_<h>_atr   = the same divided by the atr_bps of the bar BEFORE the print (the ATR the strategy freezes)
+    whip_<h>_from_fill_bps = the same measured from the limit ENTRY (mid -/+ entry_offset_atr x ATR),
+                     i.e. the distance a stop placed beyond the fill actually has to survive
+'''
+def adverse_whip_detail(
+        pd_impacting_economic_calendars : pd.DataFrame,
+        pd_lo_candles : pd.DataFrame,
+        lo_bar_ms : int = 15 * 60 * 1000,
+        horizon_bars : int = 4,
+        horizon_bars_long : int = 8,
+        entry_offset_atr : float = 0.5,
+        inline_direction : str = 'ema'
+    ) -> pd.DataFrame:
+    def _horizon_label(horizon_bars : int, lo_bar_ms : int) -> str:
+        minutes = int(horizon_bars) * int(lo_bar_ms) // 60000
+        if minutes % 60 == 0:
+            return f"{minutes // 60}h"
+        return f"{minutes}m"
+
+    def _lo_candles_hi_ema24(pd_lo_candles : pd.DataFrame) -> pd.DataFrame:
+        '''
+        24 x 1h EMA REGIME proxy built from the lo (15m) candles: the LAST close of each clock hour, then a
+        24-period EMA over those hourly closes. Columns: hour_ms, hi_close, ema24.
+        '''
+        tmp = pd.DataFrame({
+            'hour_ms' : (pd_lo_candles['timestamp_ms'].astype('int64') // 3_600_000) * 3_600_000,
+            'close' : pd_lo_candles['close']
+        })
+        hi = tmp.groupby('hour_ms', as_index=False)['close'].last().sort_values('hour_ms').reset_index(drop=True)
+        hi['ema24'] = hi['close'].ewm(span=24, adjust=False).mean()
+        return hi.rename(columns={'close' : 'hi_close'})
+
+    '''
+    Per-print detail behind adverse_whip_by_event(): the max ADVERSE excursion against the side pos_neg
+    tells you to take (see the block comment above for the exact definitions).
+
+    pd_impacting_economic_calendars : the calendar frame (same name/semantics as backtest_core's). Needs
+        event_code, actual, forecast, calendar_item_timestamp_ms; 'previous' is read when present. Pass the
+        FULL mapped set (not a single event) so last_inflation_prints() can fill the labour POLICY axis.
+    pd_lo_candles : the lo timeframe candles (timestamp_ms, open, high, low, atr_bps) - the backtest's
+        pd_lo_candles drops in directly.
+    inline_direction : 'ema' -> in-line prints (pos_neg 'neutral') take the 24x1h EMA side, 'skip' -> drop.
+
+    Returns one row per measured print: event_code, print_ms, print_dt, branch, pos_neg, direction,
+    pre_atr_bps, mid, and whip_<h>_bps / whip_<h>_atr / whip_<h>_from_fill_bps for both horizons.
+    '''
+    if pd_impacting_economic_calendars is None or pd_impacting_economic_calendars.shape[0] == 0:
+        return pd.DataFrame()
+    if pd_lo_candles is None or pd_lo_candles.shape[0] == 0:
+        return pd.DataFrame()
+    missing_cal = {'event_code', 'actual', 'forecast', 'calendar_item_timestamp_ms'} - set(pd_impacting_economic_calendars.columns)
+    missing_lo = {'timestamp_ms', 'open', 'high', 'low', 'atr_bps'} - set(pd_lo_candles.columns)
+    if missing_cal:
+        raise ValueError(f"pd_impacting_economic_calendars is missing columns: {sorted(missing_cal)}")
+    if missing_lo:
+        raise ValueError(f"pd_lo_candles is missing columns: {sorted(missing_lo)}")
+
+    cal = pd_impacting_economic_calendars.copy()
+    cal['calendar_item_timestamp_ms'] = pd.to_numeric(cal['calendar_item_timestamp_ms'], errors='coerce')
+    cal['actual'] = pd.to_numeric(cal['actual'], errors='coerce')
+    cal['forecast'] = pd.to_numeric(cal['forecast'], errors='coerce')
+    cal = cal[cal['actual'].notna() & cal['forecast'].notna() & cal['calendar_item_timestamp_ms'].notna()].copy()
+    if cal.shape[0] == 0:
+        return pd.DataFrame()
+    cal['calendar_item_timestamp_ms'] = cal['calendar_item_timestamp_ms'].astype('int64')
+
+    candles = pd_lo_candles.sort_values('timestamp_ms').reset_index(drop=True)
+    hi = _lo_candles_hi_ema24(candles)
+    # regime as of the hour BEFORE the print (no look-ahead)
+    cal['hour_ms'] = (cal['calendar_item_timestamp_ms'] // 3_600_000) * 3_600_000 - 3_600_000
+    cal = pd.merge_asof(cal.sort_values('hour_ms'), hi, on='hour_ms', direction='backward')
+
+    ts_list : List[int] = candles['timestamp_ms'].astype('int64').tolist()
+    n_bars : int = len(ts_list)
+    horizons : List[Tuple[int, str]] = [
+        (int(horizon_bars), _horizon_label(horizon_bars, lo_bar_ms)),
+        (int(horizon_bars_long), _horizon_label(horizon_bars_long, lo_bar_ms))
+    ]
+    recs : List[Dict[str, Any]] = []
+    for _, ev in cal.iterrows():
+        ms = int(ev['calendar_item_timestamp_ms'])
+        p = bisect.bisect_left(ts_list, ms)
+        if p >= n_bars or p < 1:
+            continue
+        if ts_list[p] != ms:                      # print time inside a bar -> use the bar that holds it
+            p = bisect.bisect_right(ts_list, ms) - 1
+            if p < 1:
+                continue
+        pre_atr = float(candles.at[p - 1, 'atr_bps'])      # the ATR the strategy freezes at arming time
+        if not math.isfinite(pre_atr) or pre_atr <= 0:
+            continue
+
+        regime = risk_regime_from_close_vs_ema(ev.get('hi_close'), ev.get('ema24'))
+        inflation_last = last_inflation_prints(pd_impacting_economic_calendars, ms)
+        pos_neg = econ_print_pos_neg(ev['event_code'], ev['actual'], ev['forecast'],
+                                     ev.get('previous'), regime, inflation_last)
+
+        in_line = abs(float(ev['actual']) - float(ev['forecast'])) < 1e-9
+        branch = 'in-line' if in_line else 'surprise'
+        direction = 1 if pos_neg == 'bullish' else (-1 if pos_neg == 'bearish' else 0)
+        if direction == 0:                        # in-line / neutral: no calendar direction
+            if inline_direction == 'ema' and regime in ('bull', 'bear'):
+                direction = 1 if regime == 'bull' else -1
+                branch = 'in-line(ema)'
+            else:
+                continue
+
+        mid = float(candles.at[p, 'open'])
+        rec : Dict[str, Any] = {
+            'event_code' : ev['event_code'], 'print_ms' : ms, 'print_dt' : pd.to_datetime(ms, unit='ms'),
+            'branch' : branch, 'pos_neg' : pos_neg or 'neutral', 'direction' : int(direction),
+            'pre_atr_bps' : pre_atr, 'mid' : mid
+        }
+        for bars, label in horizons:
+            window = candles.iloc[p : p + bars]
+            if window.shape[0] < bars:
+                continue
+            if direction > 0:                     # LONG -> the adverse side is the LOW
+                adverse_bps = (mid - float(window['low'].min())) / mid * 1e4
+                fill = mid * (1 - entry_offset_atr * pre_atr / 1e4)
+                adverse_fill_bps = max(0.0, (fill - float(window['low'].min())) / fill * 1e4)
+            else:                                 # SHORT -> the adverse side is the HIGH
+                adverse_bps = (float(window['high'].max()) - mid) / mid * 1e4
+                fill = mid * (1 + entry_offset_atr * pre_atr / 1e4)
+                adverse_fill_bps = max(0.0, (float(window['high'].max()) - fill) / fill * 1e4)
+            rec[f'whip_{label}_bps'] = adverse_bps
+            rec[f'whip_{label}_atr'] = adverse_bps / pre_atr
+            rec[f'whip_{label}_from_fill_bps'] = adverse_fill_bps
+        recs.append(rec)
+
+    return pd.DataFrame(recs)
+
+
+def summarize_adverse_whip(whip_detail : pd.DataFrame, by_branch : bool = False) -> pd.DataFrame:
+    '''
+    Per event_code summary of adverse_whip_detail(): n, mean/std whip in bps and pre-print ATR units for
+    every horizon present, p75/p90 of the primary horizon, mean/std measured from the limit fill, and the
+    stop suggestion stop_mean_plus_1sd_bps / _atr (mean + 1 sd measured from the fill -> the stop distance
+    that survives ~84% of that event's prints; _atr divides by the event's mean pre-print ATR, i.e. the
+    sl_atr_multiplier / --some_multiples scale).
+    by_branch=True splits every event into surprise vs in-line(ema).
+    '''
+    if whip_detail is None or whip_detail.shape[0] == 0:
+        return pd.DataFrame()
+    labels : List[str] = [c[len('whip_') : -len('_bps')] for c in whip_detail.columns
+                          if c.startswith('whip_') and c.endswith('_bps') and not c.endswith('_from_fill_bps')]
+    if not labels:
+        return pd.DataFrame()
+    primary, longest = labels[0], labels[-1]
+    group_cols : List[str] = ['event_code', 'branch'] if by_branch else ['event_code']
+    g = whip_detail.groupby(group_cols)
+    out = pd.DataFrame({
+        'n' : g.size(),
+        f'mean_whip_{primary}_bps' : g[f'whip_{primary}_bps'].mean(),
+        f'std_whip_{primary}_bps' : g[f'whip_{primary}_bps'].std(),
+        f'mean_whip_{primary}_atr' : g[f'whip_{primary}_atr'].mean(),
+        f'std_whip_{primary}_atr' : g[f'whip_{primary}_atr'].std(),
+        f'p75_{primary}_bps' : g[f'whip_{primary}_bps'].quantile(0.75),
+        f'p90_{primary}_bps' : g[f'whip_{primary}_bps'].quantile(0.90),
+    })
+    if longest != primary:
+        out[f'mean_whip_{longest}_bps'] = g[f'whip_{longest}_bps'].mean()
+        out[f'std_whip_{longest}_bps'] = g[f'whip_{longest}_bps'].std()
+    out[f'mean_from_fill_{primary}_bps'] = g[f'whip_{primary}_from_fill_bps'].mean()
+    out[f'std_from_fill_{primary}_bps'] = g[f'whip_{primary}_from_fill_bps'].std()
+    out['stop_mean_plus_1sd_bps'] = out[f'mean_from_fill_{primary}_bps'] + out[f'std_from_fill_{primary}_bps']
+    out['stop_mean_plus_1sd_atr'] = out['stop_mean_plus_1sd_bps'] / g['pre_atr_bps'].mean()
+    if not by_branch:
+        out = out.sort_values(f'mean_whip_{primary}_bps', ascending=False)
+    return out.round(1)
+
+
+def adverse_whip_by_event(
+        pd_impacting_economic_calendars : pd.DataFrame,
+        pd_lo_candles : pd.DataFrame,
+        by_branch : bool = False,
+        **kwargs
+    ) -> pd.DataFrame:
+    '''adverse_whip_detail() + summarize_adverse_whip() in one call: the per-event stop table.'''
+    detail = adverse_whip_detail(pd_impacting_economic_calendars, pd_lo_candles, **kwargs)
+    return summarize_adverse_whip(detail, by_branch=by_branch)
 
