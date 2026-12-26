@@ -475,8 +475,10 @@ param : Dict = {
     'notification' : {
         'footer' : None,
 
-        # slack webhook url's for notifications
-        'slack' : {
+        # webhook url's for notifications. The section key MUST be 'notification': callers pass
+        # params=param['notification'] to notification_util.dispatch_notification, which then looks the
+        # urls up as params[param_webhooks_config_section] with that default -> params['notification']['info'].
+        'notification' : {
             'info' : { 'webhook_url' : None },
             'critical' : { 'webhook_url' : None },
             'alert' : { 'webhook_url' : None },
@@ -618,9 +620,9 @@ def parse_args():
     parser.add_argument("--num_intervals_current_ecoevents", help="For an economic event to be considered 'current', the event need to happen within +/- 'num_intervals_current_ecoevents' hours. Default: 24 hours", default=24)
 
     # --- notifications (same args/keys as the legacy OKX feed) ---
-    parser.add_argument("--notification_info_url", help="Notification webhook url (Discord or Slack) for INFO", default=None)
-    parser.add_argument("--notification_critical_url", help="Notification webhook url (Discord or Slack) for CRITICAL", default=None)
-    parser.add_argument("--notification_alert_url", help="Notification webhook url (Discord or Slack) for ERROR", default=None)
+    parser.add_argument("--notification_info_url", help="Notification webhook url for INFO", default=None)
+    parser.add_argument("--notification_critical_url", help="Notification webhook url for CRITICAL", default=None)
+    parser.add_argument("--notification_alert_url", help="Notification webhook url for ERROR", default=None)
     parser.add_argument("--enable_notifications", help="Y: dispatch notifications (#econprint when an actual lands, event pickup for each calendar row). Default: N", default='N')
 
     args = parser.parse_args()
@@ -683,9 +685,9 @@ def parse_args():
     param['mds']['redis']['ttl_ms'] = int(args.redis_ttl_ms)
     param['num_intervals_current_ecoevents'] = int(args.num_intervals_current_ecoevents)
 
-    param['notification']['slack']['info']['webhook_url'] = args.notification_info_url
-    param['notification']['slack']['critical']['webhook_url'] = args.notification_critical_url
-    param['notification']['slack']['alert']['webhook_url'] = args.notification_alert_url
+    param['notification']['notification']['info']['webhook_url'] = args.notification_info_url
+    param['notification']['notification']['critical']['webhook_url'] = args.notification_critical_url
+    param['notification']['notification']['alert']['webhook_url'] = args.notification_alert_url
     param['notification']['footer'] = f"From {param['current_filename']}"
 
     if param['verbose']:
@@ -701,9 +703,9 @@ def parse_args():
     if _param['fred'].get('apikey'):
         _param['fred']['apikey'] = '***'
     _param['notification'] = dict(param['notification'])
-    _param['notification']['slack'] = {
+    _param['notification']['notification'] = {
         level_name : { 'webhook_url' : ('***' if level_config.get('webhook_url') else None) }
-        for level_name, level_config in param['notification']['slack'].items()
+        for level_name, level_config in param['notification']['notification'].items()
     }
     logger.info(f"param: {json.dumps(_param, indent=2, default=str)}")
 
