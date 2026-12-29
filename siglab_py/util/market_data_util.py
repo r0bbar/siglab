@@ -679,7 +679,9 @@ class PolygonMarketDataProvider:
             b) timestamp in ms
         '''
         candles = []
-        for agg in self.rest_client.list_aggs(ticker=symbol, multiplier=multiplier, timespan=_timeframe, from_=from_timestamp_ms, to=to_timestamp_ms, limit=limit):
+        # extended_hours=true -> include pre/post-market bars for stocks (needed for 8:30 ET economic prints);
+        # the massive/polygon client has no named kwarg for it, it must go through params={...}
+        for agg in self.rest_client.list_aggs(ticker=symbol, multiplier=multiplier, timespan=_timeframe, from_=from_timestamp_ms, to=to_timestamp_ms, limit=limit, params={'extended_hours': 'true'}):
             timestamp_ms = agg.timestamp
             open = agg.open
             high = agg.high
