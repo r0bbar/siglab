@@ -26,6 +26,12 @@ Download Futu OpenD
             
         Put a batch file "start_futu_opend.bat", if login_pwd include special characters, enclose pwd with double quotes:
             FutuOpenD -login_account=1234567 -login_pwd="... Your Secret here ..."
+
+        "1234567" is your "User ID"
+
+        After first login, remove password from bat file
+            FutuOpenD -login_account=1234567 -login_by_remember=1
+
     Config file is "FutuOpenD.xml", you can adjust logging verbosity here.
 
 Architecture: https://openapi.futunn.com/futu-api-doc/en/intro/intro.html
