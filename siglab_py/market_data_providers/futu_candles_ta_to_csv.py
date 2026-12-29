@@ -9,14 +9,29 @@ import asyncio
 import pandas as pd
 
 from futu import *
+# 'from futu import *' does not export these in every futu-api build (TrdMarket was missing on 0.0.1);
+# same explicit import exchanges/futubull.py uses.
+from futu.common.constant import Market, SecurityType, SecurityFirm, TrdMarket
 
 from siglab_py.exchanges.futubull import Futubull
 from siglab_py.util.market_data_util import fetch_candles
 from siglab_py.util.analytic_util import compute_candles_stats
 
 '''
+The scripts relies on Futu OpenD. For command line version: https://openapi.futunn.com/futu-api-doc/opend/opend-cmd.html
+    Binary under downloaded package (You can put it under for example D-drive): 
+        ...\Futu_OpenD_9.4.5408_Windows\Futu_OpenD_9.4.5408_Windows
+        
+    Put a batch file "start_futu_opend.bat", if login_pwd include special characters, enclose pwd with double quotes:
+        FutuOpenD -login_account=1234567 -login_pwd="... Your Secret here ..."
+
+    "1234567" is your "User ID"
+
+    After first login, remove password from bat file
+        FutuOpenD -login_account=1234567 -login_by_remember=1
+
 Usage:
-    set PYTHONPATH=%PYTHONPATH%;D:\dev\siglab\siglab_py
+    set PYTHONPATH=%PYTHONPATH%;C:\dev\siglab\siglab_py
     python futu_candles_ta_to_csv.py --symbol HK.00700 --end_date "2025-03-11 0:0:0" --start_date "2021-03-11 0:0:0" --candle_size 1h --market HK --trdmarket HK --security_firm FUTUSECURITIES --security_type STOCK --compute_ta Y --pypy_compatible N
     python futu_candles_ta_to_csv.py --symbol HK.02840 --end_date "2025-07-30 0:0:0" --start_date "2018-01-01 0:0:0" --candle_size 1h --market HK --trdmarket HK --security_firm FUTUSECURITIES --security_type STOCK --compute_ta Y --pypy_compatible N
     python futu_candles_ta_to_csv.py --symbol AAPL --end_date "2025-03-11 0:0:0" --start_date "2024-03-11 0:0:0" --candle_size 1h --market US --trdmarket US --security_firm FUTUSECURITIES --security_type STOCK --compute_ta Y --pypy_compatible N
@@ -124,8 +139,8 @@ def log(message : str, log_level : LogLevel = LogLevel.INFO):
 def parse_args():
     parser = argparse.ArgumentParser() # type: ignore
     parser.add_argument("--symbol", help="symbol, example HK.00700", default=None)
-    parser.add_argument("--start_date", help="Format: %Y-%m-%d %H:%M:%S", default=None)
-    parser.add_argument("--end_date", help="Format: %Y-%m-%d %H:%M:%S", default=None)
+    parser.add_argument("--start_date", help="Format: %%Y-%%m-%%d %%H:%%M:%%S", default=None)
+    parser.add_argument("--end_date", help="Format: %%Y-%%m-%%d %%H:%%M:%%S", default=None)
 
     '''
     Enums here: 
@@ -139,6 +154,7 @@ def parse_args():
 
     parser.add_argument("--compute_ta", help="Compute technical indicators?. Y or N (default).", default='N')
     parser.add_argument("--candle_size", help="candle interval: 1m, 1h, 1d... etc", default='1h')
+    parser.add_argument("--output_filename", help="Output csv file name. Default: candles_ta_$SYMBOL$.csv ($SYMBOL$ is substituted with the symbol). Pass this to keep 15m and 1h dumps of the same symbol apart.", default=None)
     parser.add_argument("--ma_long_intervals", help="Sliding Window size in number of intervals for higher timeframe", default=24)
     parser.add_argument("--ma_short_intervals", help="Sliding Window size in number of intervals for lower timeframe", default=8)
     parser.add_argument("--boillenger_std_multiples", help="Boillenger bands: # std", default=2)
@@ -155,6 +171,8 @@ def parse_args():
     param['trdmarket'] = args.trdmarket
     param['security_firm'] = args.security_firm
 
+    if args.output_filename:
+        param['output_filename'] = args.output_filename
     param['output_filename'] = param['output_filename'].replace('$SYMBOL$', param['symbol'])
 
     if args.compute_ta:
