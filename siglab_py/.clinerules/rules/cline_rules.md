@@ -4,6 +4,8 @@
 - Do NOT read any .env or credential files.
 - Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands. Avoid tools aborts because you forget reading cline hooks to understand which folders you're permissioned to, what commands you're allowed to run ahead of time.
 - Before any run_commands call: read the literal ALLOWED_FOLDERS values from .clinerules/hooks/PreToolUse.py with read_files (a `-Pattern 'ALLOWED_'` grep shows the name line, never the entries), then for each path-like token in the payload name the whitelisted root it sits under — the parent of an allowed folder is never allowed — and drop or deepen any token that has no root before calling, since one deny cancels the batch.
+- hook PreToolUse.ps1 is a powerscript. Actual hook implementation is in python: PreToolUse.py
+And, DENY_LOG (guard_denials.jsonl) is so AI can learn from tool aborts and avoid repeating mistakes. Try not repeat mistake!!!
 - Scan C:\dev\memories for artifacts from previous interactions
 - Read C:\dev\memories\key initiatives.xlsx, this file contains user's high level objectives. NEVER delete/modify key initiatives.xlsx.
 - Delete old artifacts, EXCEPT key initiatives.xlsx, from C:\dev\memories that's not referenced for more than than 30 days. Task lifecycle hooks TaskStart should save in adaptive-memory under key 'artifacts-reference', value should cover artificacts referenced (which can be a file under C:\dev\memories\key, or another key in adaptive-memory) and also timestamp (in ms) to track date/time of access.
