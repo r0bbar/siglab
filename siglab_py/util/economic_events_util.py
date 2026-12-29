@@ -514,6 +514,27 @@ to take (the side of pos_neg), NOT max(up, dn) of the bar range.
     whip_<h>_from_fill_bps = the same measured from the limit ENTRY (mid -/+ entry_offset_atr x ATR),
                      i.e. the distance a stop placed beyond the fill actually has to survive
 '''
+def _horizon_label(horizon_bars : int, lo_bar_ms : int) -> str:
+    minutes = int(horizon_bars) * int(lo_bar_ms) // 60000
+    if minutes % 60 == 0:
+        return f"{minutes // 60}h"
+    return f"{minutes}m"
+
+
+def _lo_candles_hi_ema24(pd_lo_candles : pd.DataFrame) -> pd.DataFrame:
+    '''
+    24 x 1h EMA REGIME proxy built from the lo (15m) candles: the LAST close of each clock hour, then a
+    24-period EMA over those hourly closes. Columns: hour_ms, hi_close, ema24.
+    '''
+    tmp = pd.DataFrame({
+        'hour_ms' : (pd_lo_candles['timestamp_ms'].astype('int64') // 3_600_000) * 3_600_000,
+        'close' : pd_lo_candles['close']
+    })
+    hi = tmp.groupby('hour_ms', as_index=False)['close'].last().sort_values('hour_ms').reset_index(drop=True)
+    hi['ema24'] = hi['close'].ewm(span=24, adjust=False).mean()
+    return hi.rename(columns={'close' : 'hi_close'})
+
+
 def adverse_whip_detail(
         pd_impacting_economic_calendars : pd.DataFrame,
         pd_lo_candles : pd.DataFrame,
@@ -523,25 +544,6 @@ def adverse_whip_detail(
         entry_offset_atr : float = 0.5,
         inline_direction : str = 'ema'
     ) -> pd.DataFrame:
-    def _horizon_label(horizon_bars : int, lo_bar_ms : int) -> str:
-        minutes = int(horizon_bars) * int(lo_bar_ms) // 60000
-        if minutes % 60 == 0:
-            return f"{minutes // 60}h"
-        return f"{minutes}m"
-
-    def _lo_candles_hi_ema24(pd_lo_candles : pd.DataFrame) -> pd.DataFrame:
-        '''
-        24 x 1h EMA REGIME proxy built from the lo (15m) candles: the LAST close of each clock hour, then a
-        24-period EMA over those hourly closes. Columns: hour_ms, hi_close, ema24.
-        '''
-        tmp = pd.DataFrame({
-            'hour_ms' : (pd_lo_candles['timestamp_ms'].astype('int64') // 3_600_000) * 3_600_000,
-            'close' : pd_lo_candles['close']
-        })
-        hi = tmp.groupby('hour_ms', as_index=False)['close'].last().sort_values('hour_ms').reset_index(drop=True)
-        hi['ema24'] = hi['close'].ewm(span=24, adjust=False).mean()
-        return hi.rename(columns={'close' : 'hi_close'})
-
     '''
     Per-print detail behind adverse_whip_by_event(): the max ADVERSE excursion against the side pos_neg
     tells you to take (see the block comment above for the exact definitions).
@@ -691,4 +693,180 @@ def adverse_whip_by_event(
     '''adverse_whip_detail() + summarize_adverse_whip() in one call: the per-event stop table.'''
     detail = adverse_whip_detail(pd_impacting_economic_calendars, pd_lo_candles, **kwargs)
     return summarize_adverse_whip(detail, by_branch=by_branch)
+
+
+r'''
+BARRIER RACE ("cheap engine") - the first-touch race between a TARGET and a STOP right after a print.
+
+With direction = econ_print_pos_neg(...) (+1 long / -1 short):
+    target_<L>  = origin_price * (1 +/- L/1e4)   (long / short)
+    stop_<L>    = origin_price * (1 -/+ L/1e4)
+and the question is which one price TOUCHES FIRST within the next horizon_bars lo bars - no engine, no
+sizing, no compounding, just market data + calendar.
+
+    origin = 'open'  -> origin price = OPEN of the print bar, walk starts AT the print bar
+                        ("pre-positioned": already in before the number printed)
+    origin = 'close' -> origin price = CLOSE of the print bar, walk starts at the NEXT bar
+                        (what a 10s-feed / 15m-bar trader can actually do)
+
+Same-bar ambiguity: a 15m bar can touch both levels and cannot order them, so a tie is scored as STOP
+first (conservative) in summarize_barrier_race().
+'''
+
+
+def barrier_race_detail(
+        pd_impacting_economic_calendars : pd.DataFrame,
+        pd_lo_candles : pd.DataFrame,
+        origin : str = 'open',
+        horizon_bars : int = 8,
+        levels_bps : Tuple[float, ...] = (100.0, 300.0),
+        lo_bar_ms : int = 15 * 60 * 1000,
+        inline_direction : str = 'ema'
+    ) -> pd.DataFrame:
+    '''
+    Per-print barrier race (definitions in the block comment above). Inputs are the same as
+    adverse_whip_detail(): pd_impacting_economic_calendars (event_code, actual, forecast,
+    calendar_item_timestamp_ms, + 'previous') and pd_lo_candles (timestamp_ms, open, high, low, close).
+    Returns one row per print: event_code, print_ms, print_dt, branch, pos_neg, direction, origin,
+    origin_price, close_bps (direction mark-to-market at the horizon end, bps), and for every level
+    t_target_<L> / t_stop_<L> = first-touch offset in bars (1..horizon_bars, NaN = never touched).
+    '''
+    if origin not in ('open', 'close'):
+        raise ValueError("origin must be 'open' or 'close'")
+    if pd_impacting_economic_calendars is None or pd_impacting_economic_calendars.shape[0] == 0:
+        return pd.DataFrame()
+    if pd_lo_candles is None or pd_lo_candles.shape[0] == 0:
+        return pd.DataFrame()
+    missing_cal = {'event_code', 'actual', 'forecast', 'calendar_item_timestamp_ms'} - set(pd_impacting_economic_calendars.columns)
+    missing_lo = {'timestamp_ms', 'open', 'high', 'low', 'close'} - set(pd_lo_candles.columns)
+    if missing_cal:
+        raise ValueError(f"pd_impacting_economic_calendars is missing columns: {sorted(missing_cal)}")
+    if missing_lo:
+        raise ValueError(f"pd_lo_candles is missing columns: {sorted(missing_lo)}")
+
+    cal = pd_impacting_economic_calendars.copy()
+    cal['calendar_item_timestamp_ms'] = pd.to_numeric(cal['calendar_item_timestamp_ms'], errors='coerce')
+    cal['actual'] = pd.to_numeric(cal['actual'], errors='coerce')
+    cal['forecast'] = pd.to_numeric(cal['forecast'], errors='coerce')
+    cal = cal[cal['actual'].notna() & cal['forecast'].notna() & cal['calendar_item_timestamp_ms'].notna()].copy()
+    if cal.shape[0] == 0:
+        return pd.DataFrame()
+    cal['calendar_item_timestamp_ms'] = cal['calendar_item_timestamp_ms'].astype('int64')
+
+    candles = pd_lo_candles.sort_values('timestamp_ms').reset_index(drop=True)
+    hi = _lo_candles_hi_ema24(candles)
+    cal['hour_ms'] = (cal['calendar_item_timestamp_ms'] // 3_600_000) * 3_600_000 - 3_600_000
+    cal = pd.merge_asof(cal.sort_values('hour_ms'), hi, on='hour_ms', direction='backward')
+
+    ts_list : List[int] = candles['timestamp_ms'].astype('int64').tolist()
+    n_bars : int = len(ts_list)
+    levels : List[float] = [float(x) for x in levels_bps]
+    horizon : int = int(horizon_bars)
+    recs : List[Dict[str, Any]] = []
+    for _, ev in cal.iterrows():
+        ms = int(ev['calendar_item_timestamp_ms'])
+        p = bisect.bisect_left(ts_list, ms)
+        if p >= n_bars or p < 0:
+            continue
+        if ts_list[p] != ms:                     # print time inside a bar -> use the bar that holds it
+            p = bisect.bisect_right(ts_list, ms) - 1
+        if p < 0:
+            continue
+
+        regime = risk_regime_from_close_vs_ema(ev.get('hi_close'), ev.get('ema24'))
+        inflation_last = last_inflation_prints(pd_impacting_economic_calendars, ms)
+        pos_neg = econ_print_pos_neg(ev['event_code'], ev['actual'], ev['forecast'],
+                                     ev.get('previous'), regime, inflation_last)
+
+        in_line = abs(float(ev['actual']) - float(ev['forecast'])) < 1e-9
+        branch = 'in-line' if in_line else 'surprise'
+        direction = 1 if pos_neg == 'bullish' else (-1 if pos_neg == 'bearish' else 0)
+        if direction == 0:                       # in-line / neutral: no calendar direction
+            if inline_direction == 'ema' and regime in ('bull', 'bear'):
+                direction = 1 if regime == 'bull' else -1
+                branch = 'in-line(ema)'
+            else:
+                continue
+
+        start = p if origin == 'open' else p + 1
+        if start + horizon > n_bars:
+            continue
+        origin_price = float(candles.at[p, 'open']) if origin == 'open' else float(candles.at[p, 'close'])
+        if not math.isfinite(origin_price) or origin_price <= 0:
+            continue
+
+        window = candles.iloc[start : start + horizon]
+        highs = [float(x) for x in window['high'].tolist()]
+        lows = [float(x) for x in window['low'].tolist()]
+        close_bps = direction * (float(window['close'].iloc[-1]) - origin_price) / origin_price * 1e4
+
+        rec : Dict[str, Any] = {
+            'event_code' : ev['event_code'], 'print_ms' : ms, 'print_dt' : pd.to_datetime(ms, unit='ms'),
+            'branch' : branch, 'pos_neg' : pos_neg or 'neutral', 'direction' : int(direction),
+            'origin' : origin, 'origin_price' : origin_price, 'close_bps' : close_bps
+        }
+        for level in levels:
+            up = origin_price * (1 + level / 1e4)
+            dn = origin_price * (1 - level / 1e4)
+            t_target, t_stop = float('nan'), float('nan')
+            for k in range(horizon):
+                if math.isnan(t_target):
+                    if (direction > 0 and highs[k] >= up) or (direction < 0 and lows[k] <= dn):
+                        t_target = float(k + 1)
+                if math.isnan(t_stop):
+                    if (direction > 0 and lows[k] <= dn) or (direction < 0 and highs[k] >= up):
+                        t_stop = float(k + 1)
+            rec[f't_target_{int(level)}'] = t_target
+            rec[f't_stop_{int(level)}'] = t_stop
+        recs.append(rec)
+
+    return pd.DataFrame(recs)
+
+
+def summarize_barrier_race(
+        barrier_detail : pd.DataFrame,
+        tp_bps : float,
+        sl_bps : float,
+        fee_bps : float = 10.0,
+        by_branch : bool = True
+    ) -> pd.DataFrame:
+    '''
+    Per event_code (x branch) outcome of racing TARGET tp_bps vs STOP sl_bps from barrier_race_detail().
+    Rules: whichever is touched first wins; a same-bar tie is a STOP (conservative); neither touched inside
+    the horizon = timeout, closed at the horizon-end close (close_bps). net_bps = the outcome minus
+    fee_bps (round trip). breakeven_pct = the win rate needed to pay for itself:
+        p*(tp - fee) = (1-p)*(sl + fee)  ->  p = (sl + fee) / (tp + sl).
+    '''
+    if barrier_detail is None or barrier_detail.shape[0] == 0:
+        return pd.DataFrame()
+    tp_key, sl_key = f't_target_{int(tp_bps)}', f't_stop_{int(sl_bps)}'
+    if tp_key not in barrier_detail.columns or sl_key not in barrier_detail.columns:
+        raise ValueError(f"barrier_detail has no {tp_key} / {sl_key} columns; rerun with those levels_bps")
+    d = barrier_detail.copy()
+    tt, ts = d[tp_key], d[sl_key]
+    win = tt.notna() & (ts.isna() | (tt < ts))
+    stop = ts.notna() & (tt.isna() | (ts <= tt))
+    d['outcome'] = 'timeout'
+    d.loc[win, 'outcome'] = 'target'
+    d.loc[stop, 'outcome'] = 'stop'
+    d['net_bps'] = d['close_bps'] - fee_bps
+    d.loc[win, 'net_bps'] = float(tp_bps) - fee_bps
+    d.loc[stop, 'net_bps'] = -float(sl_bps) - fee_bps
+
+    group_cols : List[str] = ['event_code', 'branch'] if by_branch else ['event_code']
+    g = d.groupby(group_cols)
+    out = pd.DataFrame({
+        'n' : g.size(),
+        'win_pct' : g['outcome'].apply(lambda s : (s == 'target').mean() * 100.0),
+        'stop_pct' : g['outcome'].apply(lambda s : (s == 'stop').mean() * 100.0),
+        'timeout_pct' : g['outcome'].apply(lambda s : (s == 'timeout').mean() * 100.0),
+        'mean_net_bps' : g['net_bps'].mean(),
+        'median_net_bps' : g['net_bps'].median(),
+    })
+    out['breakeven_pct'] = (float(sl_bps) + fee_bps) / (float(tp_bps) + float(sl_bps)) * 100.0
+    out['tp_bps'] = float(tp_bps)
+    out['sl_bps'] = float(sl_bps)
+    return out.round(1).sort_values('mean_net_bps', ascending=False)
+
+
 
