@@ -50,7 +50,7 @@ And, DENY_LOG (guard_denials.jsonl) is so AI can learn from tool aborts and avoi
 - Every experiment gets ONE row, appended to `tuning/playbook.md` (or adaptive-memory `tuning/playbook`):
   id | strategy | lever changed (from -> to) | hypothesis in one line | result: trades, hit%, sharpe, ann%, maxDD%, realized_pnl | verdict: accept / reject / inconclusive | lesson (mechanism, not just the number)
 - Record the row only when the numbers AND my verdict exist. If the verdict is missing, ask for it in one line instead of inferring one.
-- Supporting artifcacts save in adaptive-memory, or C:\dev\memories in Excel format (human can visualise it). Primary summary should reference these artifcacts.
+- Supporting artifcacts save in adaptive-memory, or C:\dev\memories in Excel format (human can visualise it). Primary summary should reference these artifcacts. The first tab in Excel should always be "Summary", what we have tried? How they performed? Sharpe/pnl/Max DD/hit ratio..etc. Key observations. And what else can be done? What else we can try next? Summary tab should also references artifacts, which can be data on other tabs. Tabular data should have concise/short explaination what fields are.
 - Before proposing any lever: cite the existing playbook row(s) that justify it. No row, no proposal.
 - Maintain a `refuted` list per strategy (lever + the number that killed it) and never re-propose an entry on it.
 - One lever per experiment. Sweeps stay confined to the known sweet spot (few combos, not a wide grid).
