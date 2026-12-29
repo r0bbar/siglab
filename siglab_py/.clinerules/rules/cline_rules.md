@@ -3,7 +3,7 @@
 - Do NOT access browser cache, this is strictly disallowed
 - Do NOT read any .env or credential files.
 - Check/Read-only Cline hooks, know what folders you're permissioned first before run any commands. Avoid tools aborts because you forget reading cline hooks to understand which folders you're permissioned to, what commands you're allowed to run ahead of time.
-- Before any run_commands call: read the literal ALLOWED_FOLDERS values from .clinerules/hooks/PreToolUse.py with read_files (a `-Pattern 'ALLOWED_'` grep shows the name line, never the entries), then for each path-like token in the payload name the whitelisted root it sits under — the parent of an allowed folder (e.g. C:\dev\siglab) is never allowed — and drop or deepen any token that has no root before calling, since one deny cancels the batch.
+- Before any run_commands call: read the literal ALLOWED_FOLDERS values from .clinerules/hooks/PreToolUse.py with read_files (a `-Pattern 'ALLOWED_'` grep shows the name line, never the entries), then for each path-like token in the payload name the whitelisted root it sits under — the parent of an allowed folder is never allowed — and drop or deepen any token that has no root before calling, since one deny cancels the batch.
 - Scan C:\dev\memories for artifacts from previous interactions
 - Read C:\dev\memories\key initiatives.xlsx, this file contains user's high level objectives. NEVER delete/modify key initiatives.xlsx.
 - Delete old artifacts, EXCEPT key initiatives.xlsx, from C:\dev\memories that's not referenced for more than than 30 days. Task lifecycle hooks TaskStart should save in adaptive-memory under key 'artifacts-reference', value should cover artificacts referenced (which can be a file under C:\dev\memories\key, or another key in adaptive-memory) and also timestamp (in ms) to track date/time of access.
@@ -13,6 +13,24 @@
 - adaptive-memory under key 'user-preference' is where you store user preferences over past user interactions. Store in JSON format: { description, data, timestamp (in ms) }. 'data' is where you store hints for your future self. For example user tell you to respond in more "concise" format. But what "Concise" means? 'data' is where you can store examples, details. User should NOT need to prompt you explicitly when/what exactly to save to 'user-preference', you should manage it on your own.
 - Ask for approval before trying to parse log or csv/data files. They are often big files, and we try to conserve tokens.
 - The PreToolUse hook denies a tool call BEFORE it runs, and one denied command cancels the whole run_commands batch (it surfaces to the user as an opaque "abort"). If a tool aborts with no message, assume the hook denied it and re-read the payload for a blocked token instead of retrying the same payload.
+- In `run_commands`, never let any whitespace-separated token start with a tilde, a forward slash, dot-slash, dot-dot-slash, two backslashes (UNC), or a drive letter plus colon plus slash-or-backslash — the guard treats such tokens as file paths and one deny voids the whole batch — so in inline pandas/PowerShell write `x == False` / `np.logical_not(x)` instead of `~x`, and give paths as a bare `p = 'C:...'` token.
+- PreToolUse hook logs denials in DENY_LOG (guard_denials.jsonl), learn from it to avoid repeating same mistakes.
+- run_commands path rules are absolute, no exceptions:
+  * NEVER emit a repo/workspace root or a parent of a whitelisted root as a path token
+  * NEVER use -Recurse / recursive Select-String starting at a root. Repo-wide
+    "where is X defined" questions go to search_codebase, not the shell.
+  * Every path token in run_commands MUST be an absolute path at least one level
+    below a whitelisted root (e.g. ...\siglab\siglab_py\util).
+- Before emitting run_commands, print a 2-line PRE-FLIGHT block in the message:
+    tokens: <path token> -> <whitelisted root it sits under | DROP>
+  If any token has no root, drop or deepen it before calling. No pre-flight block = no call.
+- run_commands: at most ONE speculative command per call. Never put a broad "find
+  where X lives" scan in the same batch as a confirmed, needed read — one deny
+  voids the batch (the abort destroys the good result too).
+- An opaque "Tool execution was interrupted" on run_commands = a hook deny, not a
+  transient error. Do NOT retry the payload. Re-read ALLOWED_FOLDERS, split the
+  payload on whitespace, strip quotes, and test each token that matches ^[A-Za-z]:[\\/].
+  The first one not equal to / under a root is the culprit. Fix only that token.
 - Hook policy has ONE source of truth: .clinerules/hooks/PreToolUse.py (ALLOWED_FOLDERS, ALLOWED_GIT_REPOS, ALLOWED_TOOLS, ALLOWED_TOOL_PREFIXES, BLOCKED_ESCALATION_KEYWORDS). Never copy, remember or guess those lists as fact. Before a filesystem/git command, read them from the hook: Select-String -Path .clinerules/hooks/PreToolUse.py -Pattern 'ALLOWED_|BLOCKED_|GIT_REMOTE_VERBS' (or read_files, or an adaptive-memory entry invalidated by that file's LastWriteTime). A path is allowed only if the guard's own prefix match says so.
 - Any path below an allowed root is allowed at any depth (subdirectories are fine): reference a specific subdirectory rather than the bare root, because the guard's literal prefix match tolerates trailing junk after a subpath but not after a root.
 - Guard tokenizer invariants (visible only in the code, so they stay in rules): for run_commands the ENTIRE command string is whitespace-split, including quoted literals and @'...'@ here-string bodies, and each token is compared literally after quote/punctuation stripping. Therefore: no punctuation (; ) , & |) directly after a closing quote; no token starting with / ~ ./ ../ \\ or X:\ unless that path is inside an allowed root; and no recursive scan from a parent folder of an allowed root.
@@ -33,4 +51,5 @@
 - One lever per experiment. Sweeps stay confined to the known sweet spot (few combos, not a wide grid).
 - State, in one line, what result would make the hypothesis wrong BEFORE running it.
 - Separate METHOD from DOMAIN. Method (strategy-agnostic, reuse on any new strategy): decompose fees as % of gross edge first; normalise targets to ATR when the vol regime shifts; ablate one arm before adding filters; ask what the metric says when ann_return < maxDD. Domain (BTC 1h ATR ~73 bps, session logic, fee arithmetic) is NOT transferable - never import a domain prior into a different strategy without evidence.
-- Numbers over narrative. One caveat max per reply; no expectation paragraphs, no unsolicited patch offers, no re-explaining tooling basics.
+- Numbers over narrative. One caveat max per reply; no expectation paragraphs, no unsolicited patch offers, no re-explaining tooling basics.sss
+- Charts, any UI element, use Dark background
