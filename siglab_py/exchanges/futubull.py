@@ -98,6 +98,30 @@ class Futubull(AnyExchange):
             )
         self.markets : Dict = {}
 
+    def close(self) -> None:
+        '''
+        Close the futu quote/trade contexts.
+
+        futu-api's recv threads are NOT daemon threads: if the contexts are never
+        closed, python's threading._shutdown() joins them forever at interpreter
+        shutdown and the process hangs at the prompt AFTER the script's last log
+        line. Verified 2026-12-30 with a probe: threads after Futubull() were
+        [('MainThread', False), ('Thread-1 (run)', False), ('Thread-2 (_loop)', True),
+         ('Thread-3 (run)', False)]; the process never exited, while with close()
+        it exited code 0 immediately. atexit is too late (threading._shutdown()
+        runs before atexit handlers), so one-shot scripts must call this explicitly.
+
+        Never raises: a silent close failure is better than a hung process.
+        '''
+        for ctx_name in ('quote_ctx', 'trd_ctx'):
+            ctx = getattr(self, ctx_name, None)
+            if ctx is None:
+                continue
+            try:
+                ctx.close()
+            except Exception:
+                pass
+
     def load_markets(self, reload=False, params={}):  # type: ignore
         '''
         Mimic CCXT load_markets https://github.com/ccxt/ccxt/blob/master/python/ccxt/base/exchange.py
