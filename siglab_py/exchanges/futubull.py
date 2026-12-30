@@ -270,10 +270,18 @@ class Futubull(AnyExchange):
         ktype=KLType.K_DAY
         if timeframe=="1m":
             ktype=KLType.K_1M
+        elif timeframe=="5m":
+            ktype=KLType.K_5M
+        elif timeframe=="15m":
+            ktype=KLType.K_15M
+        elif timeframe=="30m":
+            ktype=KLType.K_30M
         elif timeframe=="1h":
             ktype=KLType.K_60M
-        elif timeframe=="1h":
+        elif timeframe=="1d":
             ktype=KLType.K_DAY
+        # NOTE: anything else still falls back to daily (previous behaviour). The old code had a dead
+        # duplicate 'elif timeframe=="1h": K_DAY' and no 15m/30m mapping, so 15m requests collapsed to 1m.
 
         candles = []
         dt_start = datetime.fromtimestamp(int(since/1000))
@@ -340,11 +348,12 @@ class Futubull(AnyExchange):
         start_ts : int,
         end_ts : int,
         candle_size : str = '1d',
-        num_candles_limit : int = 100
+        num_candles_limit : int = 1000 # request_history_kline allows up to 1000 per call; 100 made a year of 15m bars ~55 round trips
     ):
         def _fetch_ohlcv(symbol, timeframe, since, limit, params) -> Union[List[List[Union[int, float]]], None]:
-            one_timeframe = f"1{timeframe[-1]}"
-            candles = self.fetch_ohlcv(symbol=symbol, timeframe=one_timeframe, since=since, limit=limit, params=params)
+            # NOTE: do NOT collapse to f"1{timeframe[-1]}" here - Futu has distinct KLTypes and collapsing
+            # made '15m' become '1m' (K_1M), i.e. silently 1-minute candles. Pass candle_size straight through.
+            candles = self.fetch_ohlcv(symbol=symbol, timeframe=timeframe, since=since, limit=limit, params=params)
             if candles and len(candles)>0:
                 candles.sort(key=lambda x : x[0], reverse=False)
 
