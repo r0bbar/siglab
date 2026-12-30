@@ -107,6 +107,10 @@ param : Dict = {
     'output_filename' : 'candles_ta_$SYMBOL$.csv'
 }
 
+# Set by main(); kept module-level so the finally block below can close the futu
+# contexts even when main() raises before reaching its own exchange.close().
+exchange : Union[Futubull, None] = None
+
 class LogLevel(Enum):
     CRITICAL = 50
     ERROR = 40
@@ -196,6 +200,7 @@ def parse_args():
         param['pypy_compatible'] = False
 
 async def main():
+    global exchange
     parse_args()
 
     fh = logging.FileHandler(f"futu_candles_ta_to_csv.log")
@@ -234,9 +239,19 @@ async def main():
         compute_candles_stats_elapsed_ms = int((time.time() - start) *1000)
         log(f"TA calculated, took {compute_candles_stats_elapsed_ms} ms")
 
-    log(f"Candles (# rows: {pd_candles.shape[0]}) written to {param['output_filename']}")
     pd_candles.to_csv(param['output_filename'])
+    log(f"Candles (# rows: {pd_candles.shape[0]}) written to {param['output_filename']}")
+
+    # futu-api's quote/trade recv threads are non-daemon and atexit runs too late
+    # (threading._shutdown() joins them first), so close the contexts explicitly -
+    # otherwise the process hangs at the prompt after the last log line.
+    exchange.close()
 
     sys.exit()
 
-asyncio.run(main())
+try:
+    asyncio.run(main())
+finally:
+    # Covers the exception path too (e.g. fetch_candles raises); close() is idempotent.
+    if exchange is not None:
+        exchange.close()
