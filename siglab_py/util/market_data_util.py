@@ -895,7 +895,10 @@ def fetch_candles(
     if end_ts>datetime.now().timestamp():
         end_ts = int(datetime.now().timestamp())
 
-    if issubclass(exchange.__class__, CcxtExchange):
+    # NOTE: Futubull(AnyExchange) inherits ccxt Exchange, so issubclass(exchange.__class__, CcxtExchange) is True
+    # for Futubull too - it used to be routed into _fetch_candles_ccxt and die on KeyError: 'created'.
+    # Dispatch Futubull / PolygonMarketDataProvider explicitly BEFORE the ccxt fallback.
+    if issubclass(exchange.__class__, CcxtExchange) and type(exchange) not in (Futubull, PolygonMarketDataProvider):
         exchange_candles = _fetch_candles_ccxt(
             start_ts=start_ts,
             end_ts=end_ts,
@@ -1044,8 +1047,9 @@ def _fetch_candles_ccxt(
                 raise ValueError(f"market {ticker} not support by exchange {exchange.name}!")
 
         this_ticker_start_ts = start_ts
-        if market['created']:
-            this_ticker_start_ts = max(this_ticker_start_ts, int(market['created']/1000))
+        market_created = market.get('created')
+        if market_created:
+            this_ticker_start_ts = max(this_ticker_start_ts, int(market_created/1000))
 
         all_candles = []
         params = {}
@@ -1212,7 +1216,7 @@ def fetch_funding_rate(
     for ticker in normalized_symbols:
         market = exchange.markets[ticker] if ticker in markets else None
         this_ticker_start_ts = start_ts
-        if market and market['created']:
+        if market and market.get('created'):
             this_ticker_start_ts = max(this_ticker_start_ts, int(market['created']/1000))
         all_funding = []
         params = {}
