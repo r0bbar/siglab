@@ -67,6 +67,8 @@ API
 
 '''
 from datetime import datetime, timedelta
+import logging
+import time
 import pytz
 from typing import List, Dict, Union, Any, NoReturn
 import pandas as pd
@@ -78,6 +80,8 @@ from futu.quote.open_quote_context import OpenQuoteContext
 from futu.trade.open_trade_context import OpenSecTradeContext
 
 from siglab_py.exchanges.any_exchange import AnyExchange
+
+logger = logging.getLogger(__name__)
 
 class Futubull(AnyExchange):
     def __init__(self, *args: Dict[str, Any]) -> None:
@@ -97,6 +101,9 @@ class Futubull(AnyExchange):
                 security_firm=params['security_firm']
             )
         self.markets : Dict = {}
+        # last futu error text from request_history_kline (None when the last call succeeded);
+        # _fetch_candles uses it to explain an empty page instead of spinning on it.
+        self.last_error : Union[str, None] = None
 
     def close(self) -> None:
         '''
@@ -311,6 +318,9 @@ class Futubull(AnyExchange):
         dt_start = datetime.fromtimestamp(int(since/1000))
         s_start : str = dt_start.strftime("%Y-%m-%d")
         ret, data, page_req_key = self.quote_ctx.request_history_kline(code=symbol, start=s_start, ktype=ktype, max_count=limit)
+        self.last_error = None if ret == RET_OK else str(data)
+        if ret != RET_OK:
+            logger.warning(f"request_history_kline {symbol} {timeframe} since {s_start} failed: {data}")
         if ret == RET_OK:
             for index, row in data.iterrows(): # type: ignore
 
@@ -386,6 +396,7 @@ class Futubull(AnyExchange):
         all_candles = []
         params = {}
         this_cutoff = start_ts
+        empty_pages = 0
         while this_cutoff<=end_ts:
             candles = _fetch_ohlcv(symbol=symbol, timeframe=candle_size, since=int(this_cutoff * 1000), limit=num_candles_limit, params=params)
             if candles and len(candles)>0:
@@ -400,6 +411,23 @@ class Futubull(AnyExchange):
                     break
                 else:
                     this_cutoff = record_ts  + 1
+                empty_pages = 0
+            else:
+                # 2027-01-01 FIX: an empty page used to spin this loop FOR EVER (this_cutoff only
+                # advances inside the if-branch), pegging a core for hours and burning futu's
+                # "60 history-kline requests per 30 seconds" quota - which then rate-limited every
+                # other dump sharing the same OpenD. fetch_ohlcv asks futu for everything from
+                # `since` onwards (no `end`), so an empty page is terminal: retry a few times (the
+                # usual cause, the rate limit, is transient) and then raise instead of hanging.
+                empty_pages += 1
+                logger.warning(f"{symbol} {candle_size}: empty page at cutoff {this_cutoff} "
+                               f"(attempt {empty_pages}/10) last_error={self.last_error}")
+                if empty_pages >= 10:
+                    raise RuntimeError(
+                        f"futu returned no {candle_size} candles for {symbol} from "
+                        f"{datetime.fromtimestamp(this_cutoff)} onwards "
+                        f"(last error: {self.last_error})")
+                time.sleep(3)
         columns = ['exchange', 'symbol', 'timestamp_ms', 'open', 'high', 'low', 'close', 'volume']
         pd_all_candles = pd.DataFrame([ [ "futubull", symbol, x[0], x[1], x[2], x[3], x[4], x[5] ] for x in all_candles], columns=columns)
         # fix_column_types(pd_all_candles)
