@@ -1,4 +1,7 @@
-# [**siglab_py**](https://pypi.org/project/siglab-py) [license MIT-OO](https://github.com/r0bbar/siglab/blob/master/LICENSE)
+# [**siglab_py**](https://pypi.org/project/siglab-py) 
+
+[license MIT-OO](https://github.com/r0bbar/siglab/blob/master/LICENSE)
+
 The repo include all the infrastructure code necessary to backtest a trading strategy, and to trade it live. "Infrastructure" means 
 
 + fetching candles and order books
