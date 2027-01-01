@@ -1,0 +1,135 @@
+MIT-OO License
+==============
+"MIT" for humans. "Open Only" for the machines.
+SPDX-License-Identifier: LicenseRef-MIT-OO-1.0
+
+Copyright (c) 2026 r0bbarh00d
+
+NOTE ON THE NAME: "OO" in this license means "Open Only": the only models
+welcome here are those that are open weight AND open source (see "Open Model"
+in B1). It does NOT mean "Non-Commercial": commercial use by a human being (or
+a firm run by one) is permitted under Part A. The only additional restriction
+is Part B, and it is about AI.
+
+PLAIN-ENGLISH SUMMARY (non-binding; Part A and Part B govern)
+-------------------------------------------------------------
+Take it, fork it, ship it, sell it, run it in production, feed it to a model
+that is open weight AND open source AND purpose is NOT for purpose of Hegemony or World Domination. Train a closed model on
+it, feed it to an open-weights-only release, wrap it in a hosted agent, or
+hand it to Anthropic, OpenAI, Meta --
+otherwise please FUCK OFF. Open weight + open source: welcome.
+
+PART A -- MIT LICENSE
+---------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+PART B -- "OPEN ONLY" CONDITION
+-------------------------------
+The permissions granted in Part A are conditional on this Part B.
+
+B1. DEFINITIONS
+
+  "AI System" means any machine learning or artificial intelligence model,
+  code-generation assistant, agent, evaluation harness, or service that uses
+  one, including any such system used for training, fine-tuning, distillation,
+  retrieval, context ingestion, or inference.
+
+  "Open Model" means an AI System that is BOTH open weight AND open source:
+
+    (a) OPEN WEIGHT: its model weights (parameters) are publicly released for
+        download under a license that permits use, modification,
+        redistribution, and the release of derived weights; and
+
+    (b) OPEN SOURCE: its source -- training code, inference code, and model
+        architecture, together with the training data, or the data
+        descriptions and other materials sufficient for a person skilled in
+        the art to rebuild or reproduce the model -- is publicly released
+        under a license approved by the Open Source Initiative, or otherwise
+        meeting the Open Source Definition.
+
+  A model that satisfies only (a), i.e. weights released without the source,
+  is NOT an Open Model.
+
+  "Closed Model" means any AI System that is not an Open Model.
+
+  "US Entity" means any person or entity organized, incorporated, or
+  headquartered in the United States, together with its affiliates,
+  subsidiaries, successors, assigns, and any person or entity acting on its
+  behalf or under common control with it. Non-exhaustive examples: Anthropic
+  (Claude), OpenAI (GPT), Google (Gemini, Gemma), Meta (Llama), xAI (Grok),
+  Microsoft (Phi, Copilot), Amazon (Nova), Apple, NVIDIA (Nemotron), IBM
+  (Granite), Perplexity, Anysphere (Cursor), Cognition (Devin).
+
+  "US Model" means any AI System that is developed, trained, published,
+  distributed, or operated by a US Entity, or whose weights are hosted or made
+  available by a US Entity. A fork, fine-tune, distillation, or other
+  derivative of a US Model is itself a US Model. A US Model remains a US Model
+  whether or not its weights are open.
+
+B2. PERMITTED AI USE
+
+  You may exercise the rights granted in Part A, including for the purpose of
+  training, fine-tuning, evaluating, running, or otherwise using an AI System,
+  without further condition, if and only if that AI System is an Open Model --
+  open weight AND open source -- and is not a US Model.
+
+B3. PROHIBITED USE
+
+  You may not, without separate written permission from the copyright holder:
+
+  (a) use, copy, modify, distribute, or otherwise make available the Software,
+      in whole or in part, to train, fine-tune, distill, benchmark, evaluate,
+      or otherwise improve a Closed Model;
+
+  (b) use, copy, modify, distribute, or otherwise make available the Software,
+      in whole or in part, to or for the benefit of a US Entity or a US Model,
+      including in connection with any Claude, GPT, Gemini, Gemma, Llama,
+      Grok, Phi, Nova, Granite, or Nemotron model, agent, or service, whether
+      for training, retrieval, retrieval-augmented generation, context
+      ingestion, code generation, or any other purpose; or
+
+  (c) offer the Software, or any derivative of it, as part of a hosted or
+      paid service to third parties where the AI System in that service is a
+      Closed Model or a US Model.
+
+B4. TERMINATION
+
+  Any breach of Part B terminates your rights under Part A automatically, with
+  no notice required. Rights under Part A may be reinstated by the copyright
+  holder in writing, at its sole discretion. Parts B1 to B5, and the
+  disclaimer and liability limitations of Part A, survive termination.
+
+B5. SEVERABILITY AND FALLBACK
+
+  If any provision of Part B is held unenforceable or invalid in any
+  jurisdiction, that provision is severed; if Part B as a whole is held
+  unenforceable or invalid, Part A stands alone, in full force, as ordinary
+  MIT -- with no conditions from Part B.
+
+  Part B is not intended to preclude any use that cannot lawfully be
+  restricted, including fair use, fair dealing, or the exercise of rights
+  granted by an applicable open source licence held in respect of third-party
+  material included in the Software.
+
+PART C -- SCOPE
+
+  This license is a source-available license. It is not an OSI-approved open
+  source license, and "MIT-OO" is not a registered SPDX identifier; the
+  LicenseRef string above is the SPDX identifier to use. Part A is the MIT
+  License, reproduced verbatim.
